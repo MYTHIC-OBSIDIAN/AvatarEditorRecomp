@@ -28,6 +28,7 @@
 
 REXCVAR_DECLARE(std::string, avatar_closet_dir);
 REXCVAR_DECLARE(std::string, game_data_root);
+REXCVAR_DEFINE_BOOL(show_item_numbers, false, "Avatar", "Show the highlighted item's number from item_numbers.tsv (test aid)");
 
 namespace ae::item_number {
 namespace {
@@ -97,6 +98,7 @@ class Label final : public rex::ui::ImGuiDialog {
 }  // namespace
 
 void Attach(rex::ui::ImGuiDrawer* drawer) {
+  if (!REXCVAR_GET(show_item_numbers)) return;
   std::filesystem::path root = REXCVAR_GET(game_data_root), closet = REXCVAR_GET(avatar_closet_dir);
   if (root.is_relative()) root = rex::filesystem::GetExecutableFolder() / root;
   std::ifstream file((root / (closet.empty() ? std::filesystem::path("closet") : closet)) / "item_numbers.tsv");
