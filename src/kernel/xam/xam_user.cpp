@@ -54,10 +54,6 @@ REXCVAR_DEFINE_STRING(user_gamerpic, "", "Kernel",
                       "(64x64 recommended). Relative paths resolve against the exe folder. "
                       "Empty keeps the title's default tile.");
 
-// The store section opens against avatar_marketplace_server, so both are needed.
-REXCVAR_DEFINE_BOOL(marketplace, false, "Kernel",
-                    "Connect the Avatar Editor's marketplace to the server below.");
-
 // The store's server. Every hive value the store reads is derived from
 // this: the catalog host and port, the Epix root the storefront manifest
 // hangs off, and the root item downloads are built from.
@@ -70,7 +66,7 @@ REXCVAR_DEFINE_STRING(avatar_marketplace_server, "http://127.0.0.1:8080", "Kerne
                       "store will talk to.");
 
 bool MarketplaceOn() {
-  return REXCVAR_GET(marketplace) && !REXCVAR_GET(avatar_marketplace_server).empty();
+  return false;  // this build has no store
 }
 
 namespace rex {

@@ -4,6 +4,8 @@
 
 # AvatarEditorRecomp
 
+This is a stripped-down fork of [panedivitasei/AvatarEditorRecomp](https://github.com/panedivitasei/AvatarEditorRecomp) without the Guide, achievements or store connection. It builds against the public ReXGlue SDK alone.
+
 An unofficial PC port of the Fall 2010 Kinect-preview Avatar Editor created through static recompilation using the [ReXGlue SDK](https://github.com/rexglue/rexglue-sdk).
 
 This project doesn't include the Avatar Editor or assets. You must provide a copy of the Avatar Editor and assets.
@@ -21,9 +23,6 @@ XInput controller and keyboard support.
 
 **Fullscreen toggle**  
 Press `F11` to toggle between window and fullscreen modes.
-
-**Guide**  
-Recreation using [RexLiveless](https://github.com/SolarCookies/RexLiveless)
 
 ## Companion Tool
 [Avatar Aura](https://github.com/panedivitasei/avatar-aura): Import items into the Avatar Editor. Or pose, animate and export your avatar as a 3D model.
@@ -48,7 +47,6 @@ Settings can be configured via `avatareditor.toml`
 - [XenosRecomp](https://github.com/hedge-dev/XenosRecomp)
 - [plume](https://github.com/renderbag/plume)
 - [360css](https://github.com/Tarmo1/360css)
-- [RexLiveless](https://github.com/SolarCookies/RexLiveless)
 
 Special thanks to [Sherlyn](https://x.com/sherlyn_marsh) for the original artwork. 
 

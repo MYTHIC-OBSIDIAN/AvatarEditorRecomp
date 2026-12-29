@@ -21,6 +21,3 @@ gpu_fps_counter = true
 gpu_resolution_scale = 100 #1-200
 gpu_vsync = false
 gpu_adapter = ""
-
-marketplace = false
-avatar_marketplace_server = ""
