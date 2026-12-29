@@ -318,6 +318,8 @@ class Box final : public rex::ui::ImGuiDialog, public rex::ui::WindowInputListen
 
 void Attach(rex::ui::Window* window) { g_window = window; }
 
+ImFont* Font() { return g_font ? g_font : ImGui::GetFont(); }
+
 void AddFonts(ImFontAtlas* atlas) {
   const auto* file = ae::menu_art::PackFile("ui.ttf");
   if (!file) return;

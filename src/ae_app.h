@@ -34,6 +34,7 @@
 #include "gpu/gpu.h"
 #include "gpu/gpu_overlay.h"
 #include "input_hooks.h"
+#include "item_number.h"
 #include "menu_art.h"
 #include "menu_music.h"
 #include "menu_nav.h"
@@ -210,6 +211,7 @@ class AvatareditorApp : public rex::ReXApp {
 
   void OnCreateDialogs(rex::ui::ImGuiDrawer* drawer) override {
     rex::ReXApp::OnCreateDialogs(drawer);
+    ae::item_number::Attach(drawer);
     // F7 would open the achievements page this build does not have.
     if (rex::cvar::GetFlagSource("bind_achievements") == rex::cvar::Source::kDefault) {
       rex::cvar::SetFlagByName("bind_achievements", "");

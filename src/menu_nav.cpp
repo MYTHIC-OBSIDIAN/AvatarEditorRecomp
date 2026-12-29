@@ -361,7 +361,6 @@ void TurnTriggers(uint8_t& left, uint8_t& right) {
 }
 
 void Tick() {
-  if (FILE* f = std::fopen("dump.flag", "r")) { std::fclose(f); std::remove("dump.flag"); FILE* o = std::fopen("tree.txt", "w"); const uint32_t fo = xui::Focused(); std::fprintf(o, "focus %08X %s dev %d\n", fo, xui::Name(fo).c_str(), int(CurrentDevice())); xui::Walk(xui::Root(fo), [&](uint32_t e, int d) { const Rect r = xui::Bounds(e); std::fprintf(o, "%*s%08X '%s' %.0f %.0f %.0f %.0f op %.2f v%d%s\n", d, "", e, xui::Name(e).c_str(), r.left, r.top, r.right, r.bottom, xui::ReadFloat(e + xui::kOpacity), int(xui::Read32(e+180)&1), e == fo ? " <<<" : ""); return true; }); std::fclose(o); }
   const uint32_t focused = xui::Focused();
   if (!focused) return;
   const Screen screen = Gather(xui::Root(focused));
