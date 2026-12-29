@@ -59,8 +59,9 @@ void MktGuestWriteU32(uint32_t addr, uint32_t value) {
 
 // The main menu: creator, closet, store, save and exit, awards, photo booth, start over, and an empty eighth slot.
 constexpr uint32_t kMainMenuVtable = 0x9201037Cu;
-// The slots shown, in order: awards takes save and exit's place in the first row and the other way about.
-constexpr int32_t kMenuSlots[] = {0, 1, 4, 3, 5, 6};
+// The slots shown, four to a row: features, style and awards over photo booth, new avatar and save and exit. Slot 7 has
+// no button and leaves the first row's last place empty.
+constexpr int32_t kMenuSlots[] = {0, 1, 4, 7, 5, 6, 3};
 
 // Change My Style and its Accessories page show a tile only for what the closet has something of. Grid channels as in
 // xam_avatar.cpp's kChannelMap; the outfits page and an accessories page with anything on it always stay.
@@ -265,3 +266,19 @@ void AE_TileBufferSize(PPCRegister& r11) {
 // The Y button outside the photo booth: both handlers only ever open the store.
 REX_HOOK_RAW(sub_920CC700) { ctx.r3.u64 = 0; }
 REX_HOOK_RAW(sub_920CF8E8) { ctx.r3.u64 = 0; }
+
+// sub_920AF358(texture, out) makes the lilac copy the item strips beside a page are drawn from. The strips are faded
+// already, so they show the item's own colours: the same texture, held once more for its new owner.
+REX_HOOK_RAW(sub_920AF358) {
+  auto* memory = rex::system::kernel_memory();
+  const uint32_t texture = ctx.r3.u32, out = ctx.r4.u32;
+  if (texture) {
+    // D3DResource's reference count, the big-endian word at +4 that its AddRef and Release work on.
+    auto* count = reinterpret_cast<std::atomic<uint32_t>*>(memory->TranslateVirtual<uint8_t*>(texture + 4));
+    uint32_t seen = count->load();
+    while (!count->compare_exchange_weak(seen, __builtin_bswap32(__builtin_bswap32(seen) + 1))) {
+    }
+  }
+  *memory->TranslateVirtual<rex::be<uint32_t>*>(out) = texture;
+  ctx.r3.u64 = 0;
+}

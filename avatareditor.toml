@@ -20,5 +20,5 @@ log_max_file_size_mb = 20
 gpu_fps_cap = 60
 gpu_fps_counter = true
 gpu_resolution_scale = 100 #1-200
-gpu_vsync = false
+gpu_vsync = true
 gpu_adapter = ""

@@ -1,13 +1,14 @@
 #!/usr/bin/env python3
 """Draws the menus' artwork and packs it into menuart.pack (read by src/menu_art.cpp).
 
-  make_art.py OUT.pack --background PICTURE [--glyphs FOLDER] [--keys FOLDER] [--icons FOLDER] [--music FILE]
+  make_art.py OUT.pack --background PICTURE [--glyphs FOLDER] [--keys FOLDER] [--icons FOLDER] [--font FILE] [--music FILE]
               [--sheet SHEET.png]
 
 Needs rsvg-convert, Pillow, and ffmpeg for --music. PICTURE is what stands behind the avatar. --glyphs holds
 button_A.png and friends, the controller buttons shown in the hints (the originals stay where a file is missing); --keys
 holds Key_Enter.png, Mouse_left_click.png and friends for the keyboard and mouse. --icons holds your own white-on-dark
-tile icons: props, accessories, headwear and dressup, as .png. --music plays in place of the menu music."""
+tile icons: props, accessories, headwear and dressup, as .png. --font is a TrueType
+face for the name box and panels. --music plays in place of the menu music."""
 import argparse, base64, io, os, random, struct, subprocess, tempfile
 from concurrent.futures import ThreadPoolExecutor
 from PIL import Image, ImageDraw
@@ -148,7 +149,7 @@ def art():
     M('delete_item_x_selected.png', render, 128, 128, bar_x(ORANGE_HI, '#fff'), SCALE); M('delete_item_x_unselected.png', render, 128, 128, bar_x(ORANGE, '#e8c4b6'), SCALE)
     M('saveoutfit_pressdisable.png', square, icons.CROSS, 'un', accent=ORANGE)
     disk = '<path d="M80 62V104M80 104L62 88M80 104L98 88" stroke="{F}" stroke-width="9" fill="none"/><path d="M52 104V126H108V104" stroke="{O}" stroke-width="8" fill="none"/>'
-    M('saveoutfit_selected.png', render, 160, 235, tint(disk, 'sel'), SCALE); M('saveoutfit_unselected.png', render, 160, 235, tint(disk, 'un'), SCALE)
+    M('saveoutfit_selected.png', render, 160, 235, disk.replace('{F}', '#1c3a66').replace('{O}', '#c8501f'), SCALE); M('saveoutfit_unselected.png', render, 160, 235, disk.replace('{F}', '#22324f').replace('{O}', '#a8431c'), SCALE)
     # panels
     M('main_preview_panel.png', wide, 431, 350, (18, 22, 413, 326), False, True); M('main_preview_panel_selected.png', wide, 431, 350, (18, 22, 413, 326), True, True)
     M('sub_preview_panel.png', wide, 230, 190, (17, 19, 212, 170), False, True); M('sub_preview_panel_selected.png', wide, 230, 190, (17, 19, 212, 170), True, True)
@@ -202,6 +203,9 @@ def art():
             out += near.format(x=x, b='#2f66a8' if on else '#22304a', s='#fff' if on else '#66799b') + tint(g, 'sel' if on else 'un')
         return render(128, 64, out, SCALE)
     M('photobooth_distance_close.png', distance, True); M('photobooth_distance_far.png', distance, False)
+    beam = lambda a, b: f'<defs><linearGradient id="q" x2="0" y2="1"><stop offset="0" stop-color="{a}" stop-opacity=".8"/><stop offset="1" stop-color="{b}" stop-opacity="0"/></linearGradient></defs><path d="M72 0H184L206 470H50Z" fill="url(#q)" filter="url(#b3)"/><path d="M108 0H148L156 430H100Z" fill="url(#q)" filter="url(#b3)" opacity=".6"/>'
+    M('avatar_selection_beam.png', render, 256, 508, beam('#8cc4ff', '#3f7cc0')); M('avatar_selection_beam_female.png', render, 256, 508, beam('#8cc4ff', '#3f7cc0'))
+    M('rainbow_blur.png', render, 400, 131, '<defs><radialGradient id="q"><stop offset="0" stop-color="#4f8fd8" stop-opacity=".55"/><stop offset="1" stop-color="#4f8fd8" stop-opacity="0"/></radialGradient></defs><ellipse cx="200" cy="65" rx="190" ry="60" fill="url(#q)"/>')
     M('camera_back.png', camera_back)
     for n, seed in (('outfits_tutorial.png', 1), ('popup_props.png', 2), ('popup_awards.jpg', 3)): M(n, banner, n, seed)
     return a
@@ -260,6 +264,13 @@ COLOURS = {
 LAYOUT = '''EditorSkin.xur FLOT 151.667 126
 EditorSkin.xur VECT 9.1667 165 0 22 165 0
 EditorSkin.xur VECT 77.5 -43.6333 0 64.6667 -43.6333 0
+'''
+
+# Wording that sends people to the store, old then new; the new line may not be longer.
+STRINGS = '''Get props inside some games or purchase them at Avatar Marketplace.
+Get props inside some games or add them to your closet folder.
+Get props from Avatar Marketplace, or earn them in games.
+Add props to your closet folder, or earn them in games.
 '''
 
 def glyph(im, w, h, content):
@@ -331,7 +342,7 @@ def supplied_icon(file):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument('out'); ap.add_argument('--background', required=True); ap.add_argument('--glyphs'); ap.add_argument('--sheet'); ap.add_argument('--keys'); ap.add_argument('--icons'); ap.add_argument('--music')
+    ap.add_argument('out'); ap.add_argument('--background', required=True); ap.add_argument('--glyphs'); ap.add_argument('--sheet'); ap.add_argument('--keys'); ap.add_argument('--icons'); ap.add_argument('--font'); ap.add_argument('--music')
     o = ap.parse_args()
     G['background'] = Image.open(o.background)
     files = glyphs(o.glyphs) if o.glyphs else {}
@@ -342,6 +353,7 @@ def main():
         for tile_name in tiles:
             icons.TILES[tile_name] = supplied_icon(file)
             if f'remove_{tile_name}' in icons.REMOVE: icons.REMOVE[f'remove_{tile_name}'] = icons.TILES[tile_name]
+    if o.font: files['ui.ttf'] = open(o.font, 'rb').read()
     if o.music:
         # level with the title's own tunes: many ambient tracks are mastered far quieter
         probe = subprocess.run(['ffmpeg', '-nostdin', '-i', o.music, '-af', 'volumedetect', '-f', 'null', '-'], stderr=subprocess.PIPE, text=True).stderr
@@ -359,6 +371,7 @@ def main():
         for name, data in zip(jobs, pool.map(lambda j: j[0](*j[1], **j[2]), jobs.values())): files[name] = data
     files['colours.txt'] = ''.join(f'{k} {v}\n' for k, v in COLOURS.items()).encode()
     files['layout.txt'] = LAYOUT.encode()
+    files['strings.txt'] = STRINGS.encode()
     with open(o.out, 'wb') as f:
         f.write(b'AEART1\n\0' + struct.pack('>I', len(files)))
         for name, data in sorted(files.items()):

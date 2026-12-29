@@ -5,7 +5,8 @@
 // menuart.pack (tools/menuart/make_art.py): "AEART1\n\0", a big-endian u32 entry count, then per entry a u32 name
 // length, the name ("MEDIA/background.jpg"), a u32 size and the file. "colours.txt" lists layout colours to swap, one
 // "AARRGGBB AARRGGBB" pair a line; "layout.txt" lists numbers to swap in a layout's
-// tables, "file.xur FLOT old new" or "file.xur VECT x y z x y z" a line; "music.wav" (16-bit PCM) plays in place of the menu music.
+// tables, "file.xur FLOT old new" or "file.xur VECT x y z x y z" a line; "strings.txt" swaps
+// wording, old line then new; "ui.ttf" is the face of the panels drawn over the menus; "music.wav" (16-bit PCM) plays in place of the menu music.
 
 #include "menu_art.h"
 
@@ -64,6 +65,7 @@ struct Pack {
     std::vector<float> from, to;
   };
   std::vector<Number> layout;
+  std::vector<std::pair<std::string, std::string>> strings;
 };
 
 const Pack& LoadedPack() {
@@ -107,6 +109,12 @@ const Pack& LoadedPack() {
         for (float& f : number.from) text >> f;
         for (float& f : number.to) text >> f;
         if (text) out.layout.push_back(std::move(number));
+      }
+    }
+    if (const auto it = out.files.find("strings.txt"); it != out.files.end()) {
+      std::istringstream text(std::string(it->second.begin(), it->second.end()));
+      for (std::string from, to; std::getline(text, from) && std::getline(text, to);) {
+        if (to.size() <= from.size()) out.strings.emplace_back(from, to + std::string(from.size() - to.size(), ' '));
       }
     }
     REXLOG_INFO("[menuart] {} files from menuart.pack", out.files.size());
@@ -192,6 +200,13 @@ Bytes BuildPackage(const std::string& section, const uint8_t* package, size_t si
     } else {
       e.bytes.assign(package + data_start + offset, package + data_start + offset + bytes);
       if (key.size() > 4 && key.compare(key.size() - 4, 4, ".xur") == 0) EditLayout(e.bytes, key, pack);
+      // String tables are UTF-8 at fixed places, so a new wording is padded to the old one's length.
+      if (key.size() > 4 && key.compare(key.size() - 4, 4, ".xus") == 0) {
+        for (const auto& [from, to] : pack.strings) {
+          const auto found = std::search(e.bytes.begin(), e.bytes.end(), from.begin(), from.end());
+          if (found != e.bytes.end()) std::copy(to.begin(), to.end(), found);
+        }
+      }
     }
     if (key == "silence.xma") silence = entries.size();
     if (own_music && key.size() > 4 && key.compare(key.size() - 4, 4, ".xma") == 0 &&

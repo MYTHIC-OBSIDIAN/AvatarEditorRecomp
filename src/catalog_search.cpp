@@ -148,12 +148,13 @@ void Controller::Apply(bool clear) {
   Push();
 }
 
-bool Controller::TakePad(uint16_t pad_vk, bool down) {
+bool Controller::TakePad(uint16_t pad_vk, bool down, bool repeat) {
   using rex::ui::VirtualKey;
-  if (!window_) return false;
+  if (!window_ || !down) return false;
   const bool opens = pad_vk == uint16_t(VirtualKey::kXInputPadY) && rex::kernel::xam::GetAvatarCatalogSearchScope() >= 0;
   if (!open_ && !opens) return false;
-  if (down) window_->app_context().CallInUIThread([this, pad_vk] { Spell(pad_vk); });
+  // Only the letters repeat: a held Y or F would open and shut the box over and over.
+  if (!repeat || pad_vk >= uint16_t(VirtualKey::kXInputPadDpadUp)) window_->app_context().CallInUIThread([this, pad_vk] { Spell(pad_vk); });
   return true;
 }
 
@@ -165,6 +166,7 @@ void Controller::Spell(uint16_t pad_vk) {
   if (!open_) {
     Toggle();
     if (open_ && ae::menu_nav::CurrentDevice() == ae::menu_nav::Device::kController) letter_ = 'A';
+    opening_ = ae::menu_nav::CurrentDevice() == ae::menu_nav::Device::kKeyboard;
     Push();
     return;
   }
@@ -230,18 +232,15 @@ void Controller::OnKeyDown(rex::ui::KeyEvent& e) {
   e.set_handled(true);
 }
 
-void Controller::OnKeyUp(rex::ui::KeyEvent& e) {
-  if (open_) {
-    e.set_handled(true);
-  }
-}
+// Left unhandled, so the pad drivers learn of the release.
+void Controller::OnKeyUp(rex::ui::KeyEvent&) { opening_ = false; }
 
 void Controller::OnKeyChar(rex::ui::KeyEvent& e) {
   if (!open_) {
     return;
   }
   const uint32_t ch = uint32_t(e.virtual_key());  // the codepoint rides here
-  if (ch >= 0x20 && ch < 0x7F && query_.size() < kMaxQuery) {
+  if (!opening_ && ch >= 0x20 && ch < 0x7F && query_.size() < kMaxQuery) {
     query_.push_back(char(ch));
     Push();
   }

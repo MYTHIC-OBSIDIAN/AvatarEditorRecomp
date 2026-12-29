@@ -22,7 +22,7 @@ class Controller : public rex::ui::WindowInputListener {
 
   bool open() const { return open_; }
   // A pad press on its way to the title; true when the finder used it. Any thread.
-  bool TakePad(uint16_t pad_vk, bool down);
+  bool TakePad(uint16_t pad_vk, bool down, bool repeat);
   // Re-post the overlay; the tick calls it when a store match count arrives.
   void Refresh() { Push(); }
 
@@ -38,6 +38,7 @@ class Controller : public rex::ui::WindowInputListener {
 
   rex::ui::Window* window_ = nullptr;
   std::atomic<bool> open_{false};
+  bool opening_ = false;  // the key that opened the box is still held
   char letter_ = 0;  // the one a pad is choosing, 0 while a keyboard types
   bool applied_ = false;
   bool store_mode_ = false;  // the box was opened on a store page

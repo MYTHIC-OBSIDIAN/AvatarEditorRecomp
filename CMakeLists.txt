@@ -33,6 +33,7 @@ set(AVATAREDITOR_SOURCES
     src/menu_art.cpp
     src/menu_music.cpp
     src/menu_nav.cpp
+    src/text_entry.cpp
     src/xui_element.cpp
     src/input_hooks.cpp
     src/catalog_search.cpp

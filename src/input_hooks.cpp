@@ -29,6 +29,7 @@
 #include "catalog_search.h"
 #include "input_hooks.h"
 #include "menu_nav.h"
+#include "text_entry.h"
 
 namespace {
 
@@ -201,6 +202,12 @@ PPCFunc* OriginalExport(const char* name) {
   return runtime ? reinterpret_cast<PPCFunc*>(GetProcAddress(runtime, name)) : nullptr;
 }
 
+// Presses meant for the name box or the item finder rather than the title.
+bool TakenByBox(uint16_t pad_vk, uint16_t flags) {
+  const bool down = (flags & kKeystrokeKeyDown) != 0, repeat = (flags & kKeystrokeRepeat) != 0;
+  return ae::text_entry::TakePad(pad_vk, down, repeat) || ae_search::Get().TakePad(pad_vk, down, repeat);
+}
+
 PPCFunc* OriginalGetKeystrokeEx() {
   static PPCFunc* original = OriginalExport("__imp__XamInputGetKeystrokeEx");
   return original;
@@ -220,7 +227,7 @@ REX_HOOK_RAW(__imp__XamInputGetKeystrokeEx) {
       const auto* got = rex::system::kernel_state()->memory()->TranslateVirtual<const uint8_t*>(keystroke_ptr);
       const uint16_t pad_vk = uint16_t(got[0] << 8 | got[1]), how = uint16_t(got[4] << 8 | got[5]);
       if (how & kKeystrokeKeyDown) ae::menu_nav::NoteDevice(ae::menu_nav::Device::kController);
-      if (ae_search::Get().TakePad(pad_vk, (how & kKeystrokeKeyDown) != 0)) ctx.r3.u64 = kErrorEmpty;
+      if (TakenByBox(pad_vk, how)) ctx.r3.u64 = kErrorEmpty;
       return;
     }
   }
@@ -230,7 +237,7 @@ REX_HOOK_RAW(__imp__XamInputGetKeystrokeEx) {
 
   QueuedStroke stroke;
   if (!NextStroke(&stroke)) return;
-  if (ae_search::Get().TakePad(stroke.pad_vk, (stroke.flags & kKeystrokeKeyDown) != 0)) return;
+  if (TakenByBox(stroke.pad_vk, stroke.flags)) return;
 
   auto* memory = rex::system::kernel_state()->memory();
   uint8_t* ks = memory->TranslateVirtual<uint8_t*>(keystroke_ptr);

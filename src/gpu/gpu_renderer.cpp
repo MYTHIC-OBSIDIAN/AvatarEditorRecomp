@@ -58,7 +58,7 @@ REXCVAR_DEFINE_INT32(gpu_pipeline_warmup_wait, 120, "GPU",
                      "Seconds the first frame may wait for the recorded pipelines to finish compiling; 0 = no wait");
 REXCVAR_DEFINE_BOOL(gpu_async_pipelines, true, "GPU",
                     "Compile frame pipelines ahead on workers and wait before drawing with an unfinished pipeline");
-REXCVAR_DEFINE_BOOL(gpu_vsync, false, "GPU", "Wait for vblank on present; the Swap hook paces to gpu_fps_cap either way");
+REXCVAR_DEFINE_BOOL(gpu_vsync, true, "GPU", "Wait for vblank on present; the Swap hook paces to gpu_fps_cap either way");
 
 namespace plume {
 extern std::unique_ptr<RenderInterface> CreateD3D12Interface();

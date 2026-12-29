@@ -77,11 +77,18 @@ uint32_t FromHandle(uint32_t handle) {
 
 std::string Name(uint32_t element) { return ReadText(Read32(element + kId)); }
 
-uint32_t Focused() {
-  for (uint32_t user : {0u, 255u}) {
-    if (const uint32_t handle = Call(sub_921670C8, [&](PPCContext& c) { c.r3.u64 = user; })) return FromHandle(handle);
+// The focus is either one for every user (255) or one per pad. Setting the kind that is not in use drops the other, and
+// the menu answers that by going back to its first tile.
+static uint32_t FocusUser() {
+  for (uint32_t user : {255u, 0u, 1u, 2u, 3u}) {
+    if (Call(sub_921670C8, [&](PPCContext& c) { c.r3.u64 = user; })) return user;
   }
-  return 0;
+  return 255u;
+}
+
+uint32_t Focused() {
+  const uint32_t user = FocusUser();
+  return FromHandle(Call(sub_921670C8, [&](PPCContext& c) { c.r3.u64 = user; }));
 }
 
 bool CanFocus(uint32_t element) {
@@ -95,9 +102,10 @@ bool CanFocus(uint32_t element) {
 }
 
 void Focus(uint32_t element) {
+  const uint32_t user = FocusUser();
   Call(sub_9216EC18, [&](PPCContext& c) {
     c.r3.u64 = Read32(element + kHandle);
-    c.r4.u64 = 0;
+    c.r4.u64 = user;
   });
 }
 

@@ -37,6 +37,7 @@
 #include "menu_art.h"
 #include "menu_music.h"
 #include "menu_nav.h"
+#include "text_entry.h"
 
 #if REX_PLATFORM_WIN32
 #include <rex/audio/xaudio2/xaudio2_audio_system.h>
@@ -180,6 +181,7 @@ class AvatareditorApp : public rex::ReXApp {
     key_feed_.window = window();
     window()->AddInputListener(&key_feed_, 0);
     ae_search::Get().Attach(window());
+    ae::text_entry::Attach(window());
     mouse_feed_.Attach(window());
     // Each present asks the UI thread for the next overlay frame; one request is queued at a time.
     ae::gpu::SetOverlayFrameCallback([this] {
@@ -202,6 +204,9 @@ class AvatareditorApp : public rex::ReXApp {
   std::unique_ptr<rex::ui::ImmediateDrawer> OnCreateImmediateDrawer() override {
     return ae::gpu::CreateOverlayDrawer();
   }
+
+  void OnConfigureFonts(ImFontAtlas* atlas) override { ae::text_entry::AddFonts(atlas); }
+  void OnConfigureStyle(ImGuiStyle& imgui_style, rex::ui::Style&) override { ae::text_entry::SetStyle(imgui_style); }
 
   void OnCreateDialogs(rex::ui::ImGuiDrawer* drawer) override {
     rex::ReXApp::OnCreateDialogs(drawer);
@@ -287,8 +292,8 @@ class AvatareditorApp : public rex::ReXApp {
       ae_input::OnHostKey(e.virtual_key(), true, e.is_shift_pressed(),
                           e.is_ctrl_pressed(), e.is_alt_pressed());
     }
+    // Releases always count, or a key held while a box opened would repeat for good.
     void OnKeyUp(rex::ui::KeyEvent& e) override {
-      if (ae_search::Get().open()) return;
       ae_input::OnHostKey(e.virtual_key(), false, e.is_shift_pressed(),
                           e.is_ctrl_pressed(), e.is_alt_pressed());
     }
