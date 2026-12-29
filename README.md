@@ -4,7 +4,7 @@
 
 # AvatarEditorRecomp
 
-This is a stripped-down fork of [panedivitasei/AvatarEditorRecomp](https://github.com/panedivitasei/AvatarEditorRecomp) without the Guide, achievements or the store, and with menu themes. It builds against the public ReXGlue SDK alone.
+This is a stripped-down fork of [panedivitasei/AvatarEditorRecomp](https://github.com/panedivitasei/AvatarEditorRecomp) without the Guide, achievements or the store, with its own menu artwork, and with a wardrobe that comes from your closet alone. It builds against the public ReXGlue SDK alone.
 
 An unofficial PC port of the Fall 2010 Kinect-preview Avatar Editor created through static recompilation using the [ReXGlue SDK](https://github.com/rexglue/rexglue-sdk).
 
@@ -21,8 +21,11 @@ Renders through a native D3D12 renderer.
 **Input**  
 XInput controller and keyboard support.
 
-**Themes**  
-Press `F8` to step through menu themes, or set `theme` in `avatareditor.toml` to a theme or your own `#RRGGBB` colour. `theme_background` puts your own picture behind the avatar. Changes show at the next launch.
+**Menu artwork**  
+The menus take their pictures from `menuart.pack` beside the exe, drawn by `tools/menuart/make_art.py` from a background picture and a folder of controller buttons of your choice. Without the pack they keep their original look.
+
+**Closet only**  
+Change My Style offers the items in your closet and leaves the console's own clothes out. Tiles with nothing to show are hidden.
 
 **Fullscreen toggle**  
 Press `F11` to toggle between window and fullscreen modes.

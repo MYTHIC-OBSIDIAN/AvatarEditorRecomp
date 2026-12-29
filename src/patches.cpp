@@ -12,6 +12,7 @@
 #include "kernel/xam/marketplace.h"
 
 #include <rex/cvar.h>
+#include <rex/kernel/xam/avatar_search.h>
 #include <rex/kernel/xam/tile_icon.h>
 #include <rex/logging.h>
 #include <rex/runtime.h>
@@ -59,15 +60,72 @@ void MktGuestWriteU32(uint32_t addr, uint32_t value) {
 constexpr uint32_t kMainMenuVtable = 0x9201037Cu;
 constexpr int32_t kMenuStoreIndex = 2;
 
+// Change My Style and its Accessories page show a tile only for what the closet has something of. Grid channels as in
+// xam_avatar.cpp's kChannelMap; the outfits page and an accessories page with anything on it always stay.
+constexpr uint32_t kStyleVtable = 0x9200F48Cu, kAccessoryVtable = 0x9200F0D0u;
+constexpr int kAccessories = -1, kOutfits = -2;
+constexpr int kStyleChannels[] = {13, 16, kAccessories, 22, 14, 15, 23, kOutfits};
+constexpr int kAccessoryChannels[] = {18, 19, 17, 21, 20};
+
+bool HasTile(int channel) {
+  constexpr uint32_t kAvatarBody = 0x922E5FA8u;  // 0 male, 1 female
+  const uint32_t body = MktGuestU32(kAvatarBody) == 1 ? 2u : 1u;
+  if (channel == kOutfits) return true;
+  if (channel != kAccessories) return rex::kernel::xam::ClosetHasChannel(channel, body);
+  for (int each : kAccessoryChannels) {
+    if (rex::kernel::xam::ClosetHasChannel(each, body)) return true;
+  }
+  return false;
+}
+
+template <size_t N>
+uint32_t CountTiles(const int (&channels)[N]) {
+  uint32_t count = 0;
+  for (int channel : channels) count += HasTile(channel);
+  return count;
+}
+
+// The slot of the index-th tile on show; past the last, one the menu's own bounds check turns away.
+template <size_t N>
+int64_t TileSlot(const int (&channels)[N], int32_t index) {
+  if (index < 0) return index;
+  for (size_t slot = 0; slot < N; ++slot) {
+    if (HasTile(channels[slot]) && index-- == 0) return int64_t(slot);
+  }
+  return int64_t(N);
+}
+
 bool AE_MenuButtonCount(PPCRegister& r3) {
-  if (!r3.u32 || MktGuestU32(r3.u32) != kMainMenuVtable) return false;
-  r3.u64 = 6;
+  const uint32_t vtable = r3.u32 ? MktGuestU32(r3.u32) : 0;
+  if (vtable == kMainMenuVtable) {
+    r3.u64 = 6;
+  } else if (vtable == kStyleVtable) {
+    r3.u64 = CountTiles(kStyleChannels);
+  } else {
+    return false;
+  }
   return true;
 }
+
+bool AE_AccessoryCount(PPCRegister& r3) {
+  if (!r3.u32 || MktGuestU32(r3.u32) != kAccessoryVtable) return false;
+  r3.u64 = CountTiles(kAccessoryChannels);
+  return true;
+}
+
+void AE_StyleButtonAt(PPCRegister& r4) { r4.s64 = TileSlot(kStyleChannels, r4.s32); }
+void AE_AccessoryButtonAt(PPCRegister& r4) { r4.s64 = TileSlot(kAccessoryChannels, r4.s32); }
 
 // Past the last slot the menu's own bounds check answers with no button.
 void AE_MenuButtonAt(PPCRegister& r4) {
   if (r4.s32 >= kMenuStoreIndex) r4.s64 = int64_t(r4.s32) + 1;
+}
+
+// sub_920B10E0 picks the button legend's four captions; the fourth is Y. Caption 260 is "Avatar Marketplace" and 235
+// the empty one, which hides its glyph as well.
+void AE_LegendCaptions(PPCRegister& r25) {
+  constexpr uint32_t kMarketplace = 260, kNone = 235;
+  if (r25.u32 == kMarketplace) r25.u64 = kNone;
 }
 
 // sub_920D4970: the item-metadata fetch state machine. Its first argument is
@@ -201,3 +259,7 @@ void AE_TileBufferSize(PPCRegister& r11) {
     r11.u32 = 0x10000;
   }
 }
+
+// The Y button outside the photo booth: both handlers only ever open the store.
+REX_HOOK_RAW(sub_920CC700) { ctx.r3.u64 = 0; }
+REX_HOOK_RAW(sub_920CF8E8) { ctx.r3.u64 = 0; }

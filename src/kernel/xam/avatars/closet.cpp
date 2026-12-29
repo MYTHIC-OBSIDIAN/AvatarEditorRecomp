@@ -167,6 +167,15 @@ static std::vector<std::vector<std::string>> ParseTsv(const std::string& text) {
   return rows;
 }
 
+// Titles this build ships awards for. A name in closet_awards.tsv or closet_titles.tsv still wins.
+static const char* BuiltInTitleName(uint32_t title_id) {
+  switch (title_id) {
+    case 0x4D5308CE: return "Halo Waypoint";
+    case 0x4D53085B: return "Halo Reach";
+    default: return nullptr;
+  }
+}
+
 // Award items: classify by the id's provenance nibble, then attach the
 // per-game details the editor's Awards page shows (closet_awards.tsv /
 // closet_titles.tsv, see closet.h). Everything is optional: an award with no
@@ -207,6 +216,9 @@ void Closet::LoadAwardDetails() {
     if (item.title_name.empty()) {
       auto tn = title_names.find(item.title_id);
       if (tn != title_names.end()) item.title_name = tn->second;
+    }
+    if (item.title_name.empty()) {
+      if (const char* known = BuiltInTitleName(item.title_id)) item.title_name = known;
     }
     if (item.title_name.empty()) {
       char buf[16];
@@ -355,7 +367,10 @@ void Closet::ApplyInstalledAward(ClosetItem& item, const AwardDetails* award) {
       }
     }
   }
-  if (item.title_name.empty()) item.title_name = title_hex;
+  if (item.title_name.empty()) {
+    const char* known = BuiltInTitleName(item.title_id);
+    item.title_name = known ? known : title_hex;
+  }
   if (!item.unlock_time) {
     auto ft = std::filesystem::last_write_time(dir_ / (guid + ".bin"), ec);
     if (!ec) item.unlock_time = (uint64_t)ft.time_since_epoch().count();

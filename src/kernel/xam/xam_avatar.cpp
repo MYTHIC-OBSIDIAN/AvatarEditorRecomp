@@ -1846,6 +1846,20 @@ int GetAvatarCatalogSearchScope() {
   return g_catalog_search_scope.load(std::memory_order_relaxed);
 }
 
+bool ClosetHasChannel(int channel, uint32_t body_mask) {
+  for (const auto& item : avatars::GetCloset().items()) {
+    if ((item.bodies & body_mask) && ChannelForCategories(item.categories) == channel) return true;
+  }
+  return false;
+}
+
+// The console's own wardrobe is left out: Change My Style offers the closet's items only. Head, body, hair and the
+// facial features still come from the pack, and a stock piece an avatar already wears still loads by its id.
+static bool IsStockClothing(uint32_t categories) {
+  constexpr uint32_t kWearables = 0x1FF8;  // tops through carryables
+  return (categories & kWearables) != 0;
+}
+
 uint32_t QueryAvatarCatalog(const std::string& query_utf8, size_t max_results,
                             std::vector<AvatarCatalogMatch>& out) {
   out.clear();
@@ -1882,7 +1896,7 @@ uint32_t QueryAvatarCatalog(const std::string& query_utf8, size_t max_results,
       }
     }
     for (size_t index = 0; index < infos.size(); ++index) {
-      if (is_companion[index] || !(infos[index].flags & 1)) {
+      if (is_companion[index] || !(infos[index].flags & 1) || IsStockClothing(infos[index].categories)) {
         continue;
       }
       if (!in_scope(infos[index].categories, infos[index].bodies)) {
@@ -1974,7 +1988,7 @@ u32 XamAvatarBeginEnumAssets_entry(u32 user_index, u32 items_per_enumerate, u32 
       if (!(asset_info.categories & category_mask) || !(asset_info.bodies & body_mask)) {
         continue;
       }
-      if (is_companion[index]) {
+      if (is_companion[index] || IsStockClothing(asset_info.categories)) {
         continue;
       }
       auto name = pack->GetAssetNameByIndex(index);

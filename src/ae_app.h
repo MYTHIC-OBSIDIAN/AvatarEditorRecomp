@@ -34,7 +34,7 @@
 #include "gpu/gpu.h"
 #include "gpu/gpu_overlay.h"
 #include "input_hooks.h"
-#include "theme.h"
+#include "menu_art.h"
 
 #if REX_PLATFORM_WIN32
 #include <rex/audio/xaudio2/xaudio2_audio_system.h>
@@ -177,6 +177,7 @@ class AvatareditorApp : public rex::ReXApp {
     });
     // The device comes up here, before any guest thread exists, so the first Swap already has a swap chain.
     ae::gpu::Initialize(window());
+    ae::menu_art::InstallCursor(window());
     return true;
   }
 
@@ -260,14 +261,6 @@ class AvatareditorApp : public rex::ReXApp {
         const bool on = !window->IsFullscreen();
         rex::cvar::SetFlagByName("fullscreen", on ? "true" : "false");
         window->SetFullscreen(on);
-        e.set_handled(true);
-        return;
-      }
-
-      // F8 steps through the menu themes; the title says which, since the menus only change at the next launch.
-      if (e.virtual_key() == rex::ui::VirtualKey::kF8 && window) {
-        ae::theme::Next();
-        window->SetTitle(ae::theme::WindowTitle());
         e.set_handled(true);
         return;
       }

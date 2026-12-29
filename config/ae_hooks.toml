@@ -23,6 +23,30 @@ address = 0x920E9848        # sub_920E9848 entry: button at index r4
 name = "AE_MenuButtonAt"
 registers = ["r4"]
 
+# Change My Style (vtable 0x9200F48C) and its Accessories page (0x9200F0D0) without the tiles the closet has nothing
+# for. The first shares the main menu's count stub above.
+[[midasm_hook]]
+address = 0x92203CF8        # sub_92203CF8: li r3,5, r3 = screen
+name = "AE_AccessoryCount"
+registers = ["r3"]
+return_on_true = true
+
+[[midasm_hook]]
+address = 0x920E7340        # sub_920E7340 entry: style button at index r4
+name = "AE_StyleButtonAt"
+registers = ["r4"]
+
+[[midasm_hook]]
+address = 0x920E6F08        # sub_920E6F08 entry: accessory button at index r4
+name = "AE_AccessoryButtonAt"
+registers = ["r4"]
+
+# The button legend without the store's Y caption.
+[[midasm_hook]]
+address = 0x920B137C        # sub_920B10E0: the captions are picked, r25 = Y's
+name = "AE_LegendCaptions"
+registers = ["r25"]
+
 # In-game XUI search bar (Ctrl+F): sniff the core handle-resolved XUI
 # message dispatch 0x9215E1B0(handle, XuiMessage*). XuiMessage: +4 = msg
 # id, +16 -> params, params+12 = wchar* text for set-text messages. While
