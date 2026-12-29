@@ -30,6 +30,8 @@ set(AVATAREDITOR_SOURCES
     src/patches.cpp
     src/xui_hooks.cpp
     src/search_state.cpp
+    src/theme.cpp
+    src/theme_art.cpp
     src/input_hooks.cpp
     src/catalog_search.cpp
     src/notify_hooks.cpp

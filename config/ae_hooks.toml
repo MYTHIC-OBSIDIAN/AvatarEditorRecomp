@@ -10,6 +10,19 @@ name = "AE_GuardNullOpActive"
 registers = ["r3"]
 return_on_true = true
 
+# The main menu (vtable 0x9201037C) without its store button. The button count is a stub other screens share, so the
+# hook checks whose it is; the lookup is the menu's own and skips the store's slot, the third.
+[[midasm_hook]]
+address = 0x92204560        # sub_92204560: li r3,8, r3 = screen
+name = "AE_MenuButtonCount"
+registers = ["r3"]
+return_on_true = true
+
+[[midasm_hook]]
+address = 0x920E9848        # sub_920E9848 entry: button at index r4
+name = "AE_MenuButtonAt"
+registers = ["r4"]
+
 # In-game XUI search bar (Ctrl+F): sniff the core handle-resolved XUI
 # message dispatch 0x9215E1B0(handle, XuiMessage*). XuiMessage: +4 = msg
 # id, +16 -> params, params+12 = wchar* text for set-text messages. While

@@ -34,6 +34,7 @@
 #include "gpu/gpu.h"
 #include "gpu/gpu_overlay.h"
 #include "input_hooks.h"
+#include "theme.h"
 
 #if REX_PLATFORM_WIN32
 #include <rex/audio/xaudio2/xaudio2_audio_system.h>
@@ -249,6 +250,13 @@ class AvatareditorApp : public rex::ReXApp {
         const bool on = !window->IsFullscreen();
         rex::cvar::SetFlagByName("fullscreen", on ? "true" : "false");
         window->SetFullscreen(on);
+        e.set_handled(true);
+        return;
+      }
+
+      // F8 steps through the menu themes; the title says which, since the menus only change at the next launch.
+      if (e.virtual_key() == rex::ui::VirtualKey::kF8 && window) {
+        window->SetTitle("Avatar Editor - theme: " + ae::theme::Next() + " (restart to apply)");
         e.set_handled(true);
         return;
       }

@@ -5,6 +5,12 @@ avatar_closet_dir = "closet" #Relative to game_data_root
 
 user_name = "User" #15 chars max
 
+# Menu colours: original, ocean, teal, violet, pink, crimson, ember, gold, graphite, or your own as "#RRGGBB".
+# F8 in the editor steps through them. Changes show at the next launch.
+theme = "original"
+# Your own picture behind the avatar (PNG, JPG, BMP or TGA). Empty uses the theme's.
+theme_background = ""
+
 fullscreen = false
 mnk_mode = true      # keyboard controls
 mnk_mouse = false

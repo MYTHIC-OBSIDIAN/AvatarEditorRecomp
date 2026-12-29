@@ -55,6 +55,21 @@ void MktGuestWriteU32(uint32_t addr, uint32_t value) {
 
 }  // namespace
 
+// The main menu: creator, closet, store, save and exit, awards, photo booth, start over, and an empty eighth slot.
+constexpr uint32_t kMainMenuVtable = 0x9201037Cu;
+constexpr int32_t kMenuStoreIndex = 2;
+
+bool AE_MenuButtonCount(PPCRegister& r3) {
+  if (!r3.u32 || MktGuestU32(r3.u32) != kMainMenuVtable) return false;
+  r3.u64 = 6;
+  return true;
+}
+
+// Past the last slot the menu's own bounds check answers with no button.
+void AE_MenuButtonAt(PPCRegister& r4) {
+  if (r4.s32 >= kMenuStoreIndex) r4.s64 = int64_t(r4.s32) + 1;
+}
+
 // sub_920D4970: the item-metadata fetch state machine. Its first argument is
 // the fetcher object taken from the registry's own first field, and state 0
 // calls straight through that object's vtable+8.
