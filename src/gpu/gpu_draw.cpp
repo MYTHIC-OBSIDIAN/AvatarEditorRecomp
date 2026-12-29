@@ -686,6 +686,11 @@ TextureBinding FinishBinding(TextureBinding out, uint64_t key, TextureCacheEntry
       upload = content != entry.content;
       if (!upload) entry.generation = state.generation;
     }
+    // A letter covers too little of its sheet for the stripes below to be sure of it, and the sheet is small.
+    if (!upload && IsLetterSheet(desc)) {
+      content = HashTexture(desc);
+      upload = content != entry.content;
+    }
     // Owned textures are checked too: a streamer that writes texture memory without Lock/Unlock leaves the
     // generation untouched, and the stale copy shows as a blurred or wrong texture after minutes of play.
     if (!upload && entry.checked != frame) {

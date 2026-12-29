@@ -113,6 +113,7 @@ class AvatareditorApp : public rex::ReXApp {
         {"keybind_right_shoulder", "PageDown,3"}, {"keybind_start", ""},        {"keybind_lstick_press", ""},
         {"keybind_rstick_up", ""},          {"keybind_rstick_down", ""},        {"keybind_rstick_left", ""},
         {"keybind_rstick_right", ""},
+        {"keybind_lstick_up", "W,Minus,NumpadMinus"}, {"keybind_lstick_down", "S,Plus,NumpadPlus"},
     };
     for (const auto& [name, keys] : kKeys) {
       if (rex::cvar::GetFlagSource(name) == rex::cvar::Source::kDefault) rex::cvar::SetFlagByName(name, keys);

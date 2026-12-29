@@ -206,7 +206,7 @@ def art():
     beam = lambda a, b: f'<defs><linearGradient id="q" x2="0" y2="1"><stop offset="0" stop-color="{a}" stop-opacity=".8"/><stop offset="1" stop-color="{b}" stop-opacity="0"/></linearGradient></defs><path d="M72 0H184L206 470H50Z" fill="url(#q)" filter="url(#b3)"/><path d="M108 0H148L156 430H100Z" fill="url(#q)" filter="url(#b3)" opacity=".6"/>'
     M('avatar_selection_beam.png', render, 256, 508, beam('#f59bff', '#a23fd6')); M('avatar_selection_beam_female.png', render, 256, 508, beam('#f59bff', '#a23fd6'))
     M('rainbow_blur.png', render, 400, 131, '<defs><radialGradient id="q"><stop offset="0" stop-color="#4f8fd8" stop-opacity=".55"/><stop offset="1" stop-color="#4f8fd8" stop-opacity="0"/></radialGradient></defs><ellipse cx="200" cy="65" rx="190" ry="60" fill="url(#q)"/>')
-    M('camera_back.png', camera_back)
+    M('camera_back.png', camera_back); M('camera_back_keys.png', camera_back, 'pgdn')
     for n, seed in (('outfits_tutorial.png', 1), ('popup_props.png', 2), ('popup_awards.jpg', 3)): M(n, banner, n, seed)
     return a
 
@@ -222,7 +222,7 @@ def background_crop(w, h):
 def png(im):
     b = io.BytesIO(); im.save(b, 'PNG'); return b.getvalue()
 
-def camera_back():
+def camera_back(key='rb'):
     p = panel(234, 108, 1073, 633, 22, 16)
     hole = 'M284 162H681V560H284Z'
     body = (f'<path d="{p}" fill="none" stroke="#9cc8ff" stroke-width="9" filter="url(#b3)" opacity=".8"/><path d="{p}" fill="url(#dg)" stroke="#fff" stroke-width="4"/>'
@@ -230,9 +230,10 @@ def camera_back():
             f'<path d="{hole}" fill="none" stroke="#7f95b8" stroke-width="3"/>')
     im = background_crop(1280, 753).convert('RGBA')
     im.alpha_composite(Image.open(io.BytesIO(render(1280, 753, body))).convert('RGBA'))
-    if G.get('rb'):
-        rb = G['rb'].resize((108, 96), Image.LANCZOS)
-        im.alpha_composite(rb, (906, 34))
+    if key == 'rb' and G.get('rb'):
+        im.alpha_composite(G['rb'].resize((108, 96), Image.LANCZOS), (906, 34))
+    elif G.get(key):
+        im.alpha_composite(Image.open(io.BytesIO(glyph(G[key], 108, 78, (10, 8, 98, 70), 1))), (900, 38))
     ImageDraw.Draw(im).rectangle((285, 163, 679, 558), fill=(0, 0, 0, 0))
     return png(im)
 
@@ -273,14 +274,15 @@ Get props from Avatar Marketplace, or earn them in games.
 Add props to your closet folder, or earn them in games.
 '''
 
-def glyph(im, w, h, content):
+def glyph(im, w, h, content, scale=None):
     """im's drawn part (its soft shadow left out of the measure) scaled so it fills the box content = (x0, y0, x1, y1)."""
     im = im.convert('RGBA')
     bb = im.split()[3].point(lambda v: 255 if v > 200 else 0).getbbox()
-    x0, y0, x1, y1 = (v * SCALE for v in content)
+    scale = scale or SCALE
+    x0, y0, x1, y1 = (v * scale for v in content)
     s = min((x1 - x0) / (bb[2] - bb[0]), (y1 - y0) / (bb[3] - bb[1]))
     big = im.resize((round(im.width * s), round(im.height * s)), Image.LANCZOS)
-    out = Image.new('RGBA', (w * SCALE, h * SCALE))
+    out = Image.new('RGBA', (w * scale, h * scale))
     cx, cy = (bb[0] + bb[2]) / 2 * s, (bb[1] + bb[3]) / 2 * s
     layer = Image.new('RGBA', out.size); layer.paste(big, (round((x0 + x1) / 2 - cx), round((y0 + y1) / 2 - cy)))
     return png(Image.alpha_composite(out, layer))
@@ -322,7 +324,16 @@ def keys(folder):
         if not im: continue
         # the hint row's pictures are 32 square, the ones on the turning bar 65x75
         files[f'controlp/{out}.png'] = glyph(im, 32, 32, (0, 1, 32, 31))
-        files[f'MEDIA/{out}.png'] = glyph(im, 65, 75, (3, 10, 62, 65))
+        # the shoulder buttons' places lie the other way
+        files[f'MEDIA/{out}.png'] = glyph(im, 75, 65, (7, 10, 68, 55)) if 'Pg' in out else glyph(im, 65, 75, (3, 10, 62, 65))
+        if out == 'Key_PgDn': G['pgdn'] = im
+    # two keys in one picture
+    for out, a, b, w, h in (('Key_Arrows', 'Key_Arrows_left_right', 'Key_Arrows_up_down', 70, 70), ('Key_Zoom', 'Key_Minus', 'Key_Plus', 80, 70)):
+        a, b = find(a + '.png'), find(b + '.png')
+        if not a or not b: continue
+        a, b = (i.crop(i.split()[3].point(lambda v: 255 if v > 200 else 0).getbbox()) for i in (a, b))
+        pair = Image.new('RGBA', (a.width + b.width + a.width // 14, a.height)); pair.paste(a, (0, 0)); pair.paste(b, (pair.width - b.width, 0))
+        files[f'MEDIA/{out}.png'] = glyph(pair, w, h, (2, 12, w - 2, h - 12))
     files['controlp/Blank.png'] = blank; files['MEDIA/Blank.png'] = png(Image.new('RGBA', (65, 75)))
     return files
 

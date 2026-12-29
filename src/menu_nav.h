@@ -27,6 +27,7 @@ void NoteHintRow(uint32_t row, uint32_t kind);
 
 // How hard the dragging mouse holds the triggers that turn the avatar, 0-255.
 void TurnTriggers(uint8_t& left, uint8_t& right);
+int Zoom();  // the wheel on the booth's camera page, as the left stick's height; 0 when it is still
 
 // UI thread.
 class MouseFeed : public rex::ui::WindowInputListener {

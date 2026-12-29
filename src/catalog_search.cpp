@@ -123,6 +123,14 @@ void Controller::Apply(bool clear) {
     query_.clear();
   }
   const bool arming = !query_.empty();
+  if (arming && !store_mode_) {
+    // Nothing to show for it: the box stays open to be put right.
+    std::vector<rex::kernel::xam::AvatarCatalogMatch> matches;
+    if (!rex::kernel::xam::QueryAvatarCatalog(query_, 1, matches)) {
+      Push();
+      return;
+    }
+  }
   const bool was_armed = applied_;
   applied_ = arming;
   SetSearchApplied(arming);

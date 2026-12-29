@@ -47,6 +47,8 @@ std::mutex g_mouse_mutex;
 MouseState g_mouse;
 
 std::atomic<int> g_turn{0};  // -255..255, left trigger to right trigger
+std::atomic<int> g_zoom{0};  // left stick, down (closer) to up (further)
+constexpr Rect kTakePicture{740, 40, 1010, 112};  // the booth panel's tab
 std::atomic<uint32_t> g_hint_row{0}, g_hint_kind{0};
 
 void Press(VirtualKey pad) { ae_input::PressPad(uint16_t(pad)); }
@@ -63,6 +65,7 @@ struct Screen {
   std::vector<uint32_t> titles, pictures;
   uint32_t legend = 0, page_left = 0, page_right = 0, left_strip = 0, right_strip = 0;
   uint32_t turn_hint_left = 0, turn_hint_right = 0;
+  uint32_t camera = 0, camera_title = 0, emote_hint = 0, picture_glow = 0;  // the gamer picture booth's Advanced Mode
 };
 
 Screen Gather(uint32_t root) {
@@ -93,9 +96,18 @@ Screen Gather(uint32_t root) {
         if (side == "LT") s.turn_hint_left = c;
         if (side == "RT") s.turn_hint_right = c;
       }
+    } else if (name == "camera back") {
+      s.camera = e;
+    } else if (name == "Category name1") {
+      s.camera_title = e;
+    } else if (name == "RB light") {
+      s.picture_glow = e;
+    } else if (name == "RB button1") {  // named so, but it is the emote's LB
+      s.emote_hint = e;
     }
     if (name == "Button_Image" || name == "Button_Highlight" || StartsWith(name, "XuiImage") || StartsWith(name, "legend") ||
-        StartsWith(name, "Legend")) {
+        StartsWith(name, "Legend") || name == "camera back" || name == "D Pad" || name == "Left Thumbstick" ||
+        name == "RB button1" || name == "LT button" || name == "RT button") {
       s.pictures.push_back(e);
     }
     return true;
@@ -133,6 +145,8 @@ void Layout(const Screen& s) {
       return true;
     });
   }
+  // The booth's panel has the page title over again.
+  if (s.camera && s.camera_title) xui::WriteFloat(s.camera_title + xui::kOpacity, 0);
   // The hint row, lower and further right than the title draws it. The title places the row itself every frame, so its
   // holder moves instead.
   if (s.legend) {
@@ -153,6 +167,8 @@ constexpr Glyph kGlyphs[] = {
     {"Legend_X.png", "Key_X.png", "Key_X.png"},          {"Legend_Y.png", "Key_F.png", "Key_F.png"},
     {"legend_LT.png", "Key_Comma.png", "Key_Comma.png"}, {"legend_RT.png", "Key_Period.png", "Key_Period.png"},
     {"legend_LB.png", "Key_PgUp.png", "Key_PgUp.png"},   {"legend_RB.png", "Key_PgDn.png", "Key_PgDn.png"},
+    {"legend_DPad.png", "Key_Arrows.png", "Key_Arrows.png"}, {"legend_LThumbstick.png", "Key_Zoom.png", "Key_Zoom.png"},
+    {"camera_back.png", "camera_back_keys.png", "camera_back_keys.png"},  // Take Picture's RB is part of the panel
 };
 
 const char* GlyphFor(const Glyph& g, Device device) {
@@ -191,6 +207,15 @@ void Hints(const Screen& s, Device device) {
       if (path != want) xui::SetImagePath(picture, want);
       break;
     }
+  }
+  if (s.picture_glow) {
+    // The light behind Take Picture has RB's shape; it waits above the screen while a key is shown there.
+    static uint32_t element = 0;
+    static float home = 0;
+    const float x = xui::ReadFloat(s.picture_glow + xui::kPosition), y = xui::ReadFloat(s.picture_glow + xui::kPosition + 4);
+    if (element != s.picture_glow) element = s.picture_glow, home = y;
+    const float want = device == Device::kController ? home : home - 500;
+    if (std::fabs(want - y) > 0.5f) xui::SetPosition(s.picture_glow, x, want);
   }
   if (s.turn_hint_left && s.turn_hint_right) {
     // Where the left hint sits in the layout, and between the two for the one mouse hint, clear of the arrows.
@@ -295,6 +320,10 @@ void Mouse(const Screen& s) {
       }
     } else if (const uint16_t pad = HintAt(s, m.x, m.y)) {
       ae_input::PressPad(pad);
+    } else if (s.camera && inside(s.emote_hint)) {
+      Press(VirtualKey::kXInputPadLShoulder);
+    } else if (s.camera && kTakePicture.contains(m.x, m.y)) {
+      Press(VirtualKey::kXInputPadRShoulder);
     } else if (inside(s.page_right) || inside(s.right_strip)) {
       TurnPage(s, true);
     } else if (inside(s.page_left) || inside(s.left_strip)) {
@@ -304,7 +333,15 @@ void Mouse(const Screen& s) {
     }
   }
   if (m.right_pressed) Press(VirtualKey::kXInputPadB);
-  if (m.wheel) TurnPage(s, m.wheel < 0);
+  static int zoom_frames = 0;
+  if (m.wheel && s.camera) {
+    g_zoom.store(m.wheel > 0 ? -32767 : 32767, std::memory_order_relaxed);
+    zoom_frames = 8;
+  } else if (m.wheel) {
+    TurnPage(s, m.wheel < 0);
+  } else if (zoom_frames && !--zoom_frames) {
+    g_zoom.store(0, std::memory_order_relaxed);
+  }
 
   if (dragged_slider) {
     if (const uint32_t handle = SliderHandle(dragged_slider)) {
@@ -348,7 +385,9 @@ void NoteHintRow(uint32_t row, uint32_t kind) {
 
 uint32_t HintText(int slot, uint32_t text) {
   if (ae_search::Get().open()) {
-    return slot == 0 ? xui::GuestText("Search") : slot == 1 ? xui::GuestText("Clear") : xui::GuestText("");
+    return slot == 0 ? xui::GuestText("Search") : slot == 1 ? xui::GuestText(CurrentDevice() == Device::kController
+                                                    ? "Clear      Up / down: letter    Right: add    Left: delete"
+                                                    : "Clear") : xui::GuestText("");
   }
   if (slot == 3 && rex::kernel::xam::GetAvatarCatalogSearchScope() >= 0) return xui::GuestText("Search");
   return text;
@@ -360,6 +399,8 @@ void TurnTriggers(uint8_t& left, uint8_t& right) {
   if (turn > 0) right = uint8_t(std::max<int>(right, turn));
 }
 
+int Zoom() { return g_zoom.load(std::memory_order_relaxed); }
+
 void Tick() {
   const uint32_t focused = xui::Focused();
   if (!focused) return;
@@ -370,7 +411,7 @@ void Tick() {
   Mouse(screen);
 
   // The hint row is filled when a page opens; the search hint depends on things that settle after that.
-  const int state = (ae_search::Get().open() ? 1000 : 0) + rex::kernel::xam::GetAvatarCatalogSearchScope();
+  const int state = (ae_search::Get().open() ? device == Device::kController ? 2000 : 1000 : 0) + rex::kernel::xam::GetAvatarCatalogSearchScope();
   static int shown_state = -2;
   const uint32_t row = g_hint_row.load(std::memory_order_relaxed);
   if (row && state != shown_state) {

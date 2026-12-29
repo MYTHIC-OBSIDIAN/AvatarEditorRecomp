@@ -294,3 +294,26 @@ REX_HOOK_RAW(sub_920AF358) {
   *memory->TranslateVirtual<rex::be<uint32_t>*>(out) = texture;
   ctx.r3.u64 = 0;
 }
+
+// sub_920B4690(texture, ...) turns a finished pose or backdrop tile into a PNG on a worker. Leaving the gamer picture
+// page while tiles are still being made clears the texture under it, so the worker gets a failure and moves on.
+REX_EXTERN(__imp__sub_920B4690);
+REX_HOOK_RAW(sub_920B4690) {
+  if (!ctx.r3.u32) {
+    ctx.r3.s64 = int32_t(0x80004005u);
+    return;
+  }
+  __imp__sub_920B4690(ctx, base);
+}
+
+// sub_92210030(catalog, id, categories) says whether an item is still to be had; My Outfits leaves out an outfit with
+// one that is not. The console's own clothes are kept off the lists but every avatar can wear them, so they count.
+REX_EXTERN(__imp__sub_92210030);
+REX_HOOK_RAW(sub_92210030) {
+  const auto* id = rex::system::kernel_memory()->TranslateVirtual<const rex::avatars::AssetId*>(ctx.r4.u32);
+  if (id && rex::avatars::IsStockPackId(*id)) {
+    ctx.r3.u64 = 1;
+    return;
+  }
+  __imp__sub_92210030(ctx, base);
+}

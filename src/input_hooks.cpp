@@ -271,4 +271,8 @@ REX_HOOK_RAW(__imp__XamInputGetState) {
   // packet number, buttons, then the two trigger bytes
   auto* state = rex::system::kernel_state()->memory()->TranslateVirtual<uint8_t*>(state_ptr);
   ae::menu_nav::TurnTriggers(state[6], state[7]);
+  if (const int zoom = ae::menu_nav::Zoom()) {
+    state[10] = uint8_t(zoom >> 8);
+    state[11] = uint8_t(zoom);
+  }
 }
