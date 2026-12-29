@@ -21,7 +21,7 @@
 #include <rex/logging.h>
 
 REXCVAR_DEFINE_STRING(gpu_shader_pack, "auto", "GPU",
-                      "Shader pack: a .pack container, a directory holding manifest.csv, or auto (out/shaderpack/ae.pack, "
+                      "Shader pack: a .pack container, a directory holding manifest.csv, or auto (shaderpack/ae-lite.pack, ae.pack, "
                       "then shaderpack/)");
 
 REXCVAR_DEFINE_STRING(gpu_shader_cache_dir, "", "GPU",
@@ -277,7 +277,8 @@ bool LoadShaderPack() {
   if (wanted.empty() || wanted == "auto") {
     // A shipped build carries the pack beside the exe; a dev build falls back to the source tree.
     const fs::path exe = rex::filesystem::GetExecutableFolder();
-    candidates = {exe / "shaderpack" / "ae.pack", root / "out" / "shaderpack" / "ae.pack", root / "shaderpack"};
+    // This fork's pack has its own name, so files copied over from the original editor cannot displace it.
+    candidates = {exe / "shaderpack" / "ae-lite.pack", exe / "shaderpack" / "ae.pack", root / "out" / "shaderpack" / "ae.pack", root / "shaderpack"};
   } else {
     candidates = {fs::path(wanted)};
   }

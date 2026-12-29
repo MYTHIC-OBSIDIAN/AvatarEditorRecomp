@@ -40,6 +40,7 @@
 #include <rex/audio/xaudio2/xaudio2_audio_system.h>
 #endif
 
+REXCVAR_DECLARE(std::string, avatar_closet_dir);
 REXCVAR_DECLARE(std::string, user_data_root);
 REXCVAR_DECLARE(std::string, log_file);
 
@@ -122,6 +123,15 @@ class AvatareditorApp : public rex::ReXApp {
     paths.user_data_root = user_root.empty() ? userdata / "Avatar Editor" : std::filesystem::path(user_root);
     if (rex::cvar::GetFlagSource("avatar_data_dir") == rex::cvar::Source::kDefault) {
       rex::cvar::SetFlagByName("avatar_data_dir", (userdata / "Avatar" / "Manifest").string());
+    }
+    // A fresh copy has no closet of its own; use the shared one then, so worn items are found.
+    std::error_code ec;
+    const std::string closet = REXCVAR_GET(avatar_closet_dir);
+    const std::filesystem::path own = paths.game_data_root / (closet.empty() ? "closet" : closet);
+    const std::filesystem::path shared = userdata / "Avatar" / "Closet";
+    if (!std::filesystem::exists(own / "closet_index.tsv", ec) &&
+        std::filesystem::exists(shared / "closet_index.tsv", ec)) {
+      rex::cvar::SetFlagByName("avatar_closet_dir", shared.string());
     }
   }
 
