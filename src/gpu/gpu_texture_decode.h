@@ -31,6 +31,11 @@ struct GuestTextureDesc {
   bool expand = false;        // per-component conversion to float (signs, gamma, packed or depth formats)
 };
 
+// XUI draws its text from 256x256 single-channel sheets of letters made for a 720p screen. The host's copy of a sheet
+// is this many times larger each way, with the edges drawn afresh, so text keeps up with the window's resolution.
+constexpr uint32_t kLetterScale = 4;
+bool IsLetterSheet(const GuestTextureDesc& desc);
+
 // The Xenos endian swap of a fetch constant applied to a run of bytes; its own inverse.
 void SwapBlock(rex::graphics::xenos::Endian endian, uint8_t* out, const uint8_t* in, uint32_t size);
 

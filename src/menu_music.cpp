@@ -16,6 +16,13 @@ REXCVAR_DECLARE(bool, audio_mute);
 REXCVAR_DEFINE_INT32(music_volume, 100, "Audio", "Menu music volume, 0-100").range(0, 100);
 
 namespace ae::menu_music {
+namespace {
+IXAudio2* g_engine = nullptr;
+}  // namespace
+
+void Stop() {
+  if (g_engine) g_engine->StopEngine();
+}
 
 void Start() {
   const auto* wav = ae::menu_art::PackFile("music.wav");
@@ -39,7 +46,7 @@ void Start() {
   WAVEFORMATEX wave{};
   std::memcpy(&wave, format, 16);
 
-  static IXAudio2* engine = nullptr;
+  IXAudio2*& engine = g_engine;
   static IXAudio2SourceVoice* voice = nullptr;
   IXAudio2MasteringVoice* master = nullptr;
   CoInitializeEx(nullptr, COINIT_MULTITHREADED);

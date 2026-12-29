@@ -19,6 +19,7 @@ log_max_file_size_mb = 20
 
 gpu_fps_cap = 60
 gpu_fps_counter = true
-gpu_resolution_scale = 100 #1-200
+gpu_native_resolution = true # draw at the screen's own resolution
+gpu_resolution_scale = 100 #20-400, used only when gpu_native_resolution is false
 gpu_vsync = true
 gpu_adapter = ""

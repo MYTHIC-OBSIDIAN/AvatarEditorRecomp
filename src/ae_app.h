@@ -245,6 +245,7 @@ class AvatareditorApp : public rex::ReXApp {
 
   // SDL quit callbacks hold the event-watch lock, so the renderer teardown and the final close wait for the UI loop.
   bool OnWindowCloseRequested() override {
+    ae::menu_music::Stop();
     if (!close_queued_) {
       close_queued_ = true;
       if (!app_context().CallInUIThreadDeferred([this] {
@@ -259,10 +260,18 @@ class AvatareditorApp : public rex::ReXApp {
     return false;
   }
 
+  // Save and Exit ends the title's thread and comes here without the window having been closed. The SDK's teardown can
+  // then hang on a lock a leftover guest thread holds, which would leave the process running with nothing to show, so
+  // this ends it the way the SDK's own window close does.
   void OnShutdown() override {
+    ae::menu_music::Stop();
     ae::gpu::SetOverlayFrameCallback(nullptr);
     ae::gpu::Shutdown();
+    REXLOG_INFO("Closed.");
+    rex::FlushLogging();
+    std::_Exit(0);
   }
+  void OnGuestThreadExit(rex::system::XThread*) override { ae::menu_music::Stop(); }
 
   // No achievements in this build, so no toast and no page for them.
   std::unique_ptr<rex::ui::AchievementNotificationDialog> CreateAchievementNotificationDialog() override {

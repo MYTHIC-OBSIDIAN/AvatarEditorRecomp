@@ -3,4 +3,5 @@
 
 namespace ae::menu_music {
 void Start();  // nothing to do without music.wav in the pack
+void Stop();   // any thread, as the app closes
 }

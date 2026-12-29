@@ -32,6 +32,10 @@
 #include <rex/system/xobject.h>
 #include <rex/thread.h>
 
+namespace rex::kernel::xam {
+void KeepPicture(const char* kind, const uint8_t* data, size_t size);  // xam_user.cpp
+}
+
 namespace rex {
 namespace kernel {
 namespace xam {
@@ -474,8 +478,9 @@ X_HRESULT XLiveBaseApp::XStorageUploadFromMemory(uint32_t buffer_ptr) {
   const auto local = LocalXStoragePath(kernel_state_, args.server_path);
   if (local.empty()) {
     if (args.server_path.find("/avatar-body.png") != std::string::npos) {
-      REXKRNL_INFO("XStorage: avatar-body.png upload accepted and discarded ({} bytes)",
-                   args.buffer_size);
+      // Save and Exit's full-length picture of the avatar.
+      rex::kernel::xam::KeepPicture("Avatar", memory_->TranslateVirtual<const uint8_t*>(args.buffer_address),
+                                    args.buffer_size);
       return X_E_SUCCESS;
     }
     REXKRNL_WARN("XStorage: no local mapping for '{}' ({} bytes)", args.server_path,

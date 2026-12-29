@@ -47,6 +47,8 @@ REXCVAR_DEFINE_INT32(gpu_draw_limit, -1, "GPU", "Execute only draws 0..N of ever
 REXCVAR_DEFINE_INT32(gpu_resolution_scale, 100, "GPU",
                      "Internal render-target resolution in percent of the game's, 20-200 (above 100 supersamples); changes apply at "
                      "a frame boundary");
+REXCVAR_DEFINE_BOOL(gpu_native_resolution, true, "GPU",
+                    "Render at the window's own resolution; gpu_resolution_scale counts only when this is off");
 REXCVAR_DEFINE_INT32(gpu_msaa, 0, "GPU",
                      "Host MSAA samples for the game's render targets: 0 = the game's own, 2, 4 or 8; read at device "
                      "creation");
@@ -304,7 +306,7 @@ void FitRect(uint32_t target_w, uint32_t target_h, uint32_t source_w, uint32_t s
 }
 
 // gpu_resolution_scale clamped to the range the resize path supports.
-uint32_t ResolutionScale() { return uint32_t(std::clamp(REXCVAR_GET(gpu_resolution_scale), 20, 200)); }
+uint32_t ResolutionScale() { return uint32_t(std::clamp(REXCVAR_GET(gpu_resolution_scale), 20, 400)); }
 
 // A CPU-visible buffer carved per frame slot; chunks are added on overflow and reset once the slot's fence passes.
 struct UploadChunk {
@@ -442,6 +444,7 @@ class Backend {
   int32_t Scaled(int32_t v) const { return scale_pct_ == 100 ? v : int32_t((int64_t(v) * scale_pct_ + 50) / 100); }
   uint32_t HostSamples(const ResourceDesc& desc) const;
   void ResizeTargets(uint32_t scale);
+  uint32_t WantedScale(uint32_t front_width, uint32_t front_height);
   plume::RenderPipeline* ResizePipeline(const HostResource& source, uint32_t stencil_mask);
   std::vector<plume::RenderRect> ClipRects(const std::vector<Rect>& rects, const HostResource& target) const;
   plume::RenderDescriptorSet* SamplerSet(const DrawRecord& r, std::array<uint32_t, 32> (&indices)[2]);
@@ -518,6 +521,8 @@ class Backend {
   std::unordered_map<uint32_t, std::unique_ptr<plume::RenderPipeline>> pipelines_;
   std::unordered_map<uint32_t, std::unique_ptr<plume::RenderPipeline>> resolve_pipelines_;
   uint32_t scale_pct_ = 100;
+  uint32_t native_scale_ = 0;   // the last scale the window asked for
+  uint32_t native_frames_ = 0;  // presents it has held for
   uint32_t failed_scale_ = 0;  // a scale ResizeTargets gave up on, so a failure is not retried with a stall per frame
   uint32_t msaa_ = 0;  // host samples forced on render targets, 0 = the game's own
 
@@ -1334,7 +1339,26 @@ void Backend::Execute(const SwapRecord& r) {
   // A frame's persistent frees are safe once every slot has cycled past it.
   if (frame_counter_ > kFramesInFlight) persistent_.Retire(frame_counter_ - kFramesInFlight - 1);
   if (frame_counter_ % kEvictEvery == 0) EvictIdleTextures();
-  ResizeTargets(ResolutionScale());
+  if (front) ResizeTargets(WantedScale(front->desc.width, front->desc.height));
+}
+
+// The scale that gives the front buffer the pixels it fills in the window. A window being dragged asks for a new one
+// every frame, so a change waits until it has held for a few.
+uint32_t Backend::WantedScale(uint32_t front_width, uint32_t front_height) {
+  if (!REXCVAR_GET(gpu_native_resolution)) return ResolutionScale();
+  const uint32_t bw = swap_chain_->getWidth(), bh = swap_chain_->getHeight();
+  if (!bw || !bh || !front_width || !front_height) return scale_pct_;
+  plume::RenderRect fit;
+  FitRect(bw, bh, front_width, front_height, fit);
+  const uint32_t across = uint32_t(fit.right - fit.left) * 100, down = uint32_t(fit.bottom - fit.top) * 100;
+  // Rounded up, so the picture is never short of the window's pixels.
+  const uint32_t scale = std::clamp(std::max((across + front_width - 1) / front_width,
+                                             (down + front_height - 1) / front_height), 50u, 400u);
+  if (scale != native_scale_) {
+    native_scale_ = scale;
+    native_frames_ = 0;
+  }
+  return ++native_frames_ >= 5 ? scale : scale_pct_;
 }
 
 // Sampled textures and resolve destinations idle for kIdleTextureFrames (long past anything in flight) are destroyed
@@ -1415,21 +1439,23 @@ void Backend::Execute(const WritebackRecord& r) {
   if (it == resources_.end() || !it->second.texture || !r.width || !r.height) return finish();
   HostResource& alias = it->second;
   const uint32_t w = r.width, h = r.height;
-  const uint32_t row_texels = (w + 63) & ~63u;
-  auto target = device_->createTexture(plume::RenderTextureDesc::ColorTarget(w, h, kReadbackFormat));
+  // Read at the size it was rendered; each of the title's texels is then the average of those it covers.
+  const uint32_t tw = std::max(alias.width, w), th = std::max(alias.height, h);
+  const uint32_t row_texels = (tw + 63) & ~63u;
+  auto target = device_->createTexture(plume::RenderTextureDesc::ColorTarget(tw, th, kReadbackFormat));
   const plume::RenderTexture* attachments[1] = {target.get()};
   auto framebuffer = target ? device_->createFramebuffer(plume::RenderFramebufferDesc(attachments, 1)) : nullptr;
-  auto buffer = device_->createBuffer(plume::RenderBufferDesc::ReadbackBuffer(uint64_t(row_texels) * h * 4));
+  auto buffer = device_->createBuffer(plume::RenderBufferDesc::ReadbackBuffer(uint64_t(row_texels) * th * 4));
   if (!target || !framebuffer || !buffer) return finish();
   BeginList();
   auto* list = lists_[slot_].get();
   Blit(alias, plume::RenderRect(0, 0, int32_t(alias.width), int32_t(alias.height)), target.get(), framebuffer.get(),
-       kReadbackFormat, plume::RenderRect(0, 0, int32_t(w), int32_t(h)), 1.0f, false);
+       kReadbackFormat, plume::RenderRect(0, 0, int32_t(tw), int32_t(th)), 1.0f, false);
   Unbind();
   list->barriers(plume::RenderBarrierStage::COPY,
                  plume::RenderTextureBarrier(target.get(), plume::RenderTextureLayout::COPY_SOURCE));
   list->copyTextureRegion(
-      plume::RenderTextureCopyLocation::PlacedFootprint(buffer.get(), kReadbackFormat, w, h, 1, row_texels),
+      plume::RenderTextureCopyLocation::PlacedFootprint(buffer.get(), kReadbackFormat, tw, th, 1, row_texels),
       plume::RenderTextureCopyLocation::Subresource(target.get()));
   SubmitAndWait();
   const auto* pixels = static_cast<const uint8_t*>(buffer->map());
@@ -1438,8 +1464,18 @@ void Backend::Execute(const WritebackRecord& r) {
     // Host R,G,B,A back to the texture's memory order: channel order first, then the fetch endian swap, then tiling.
     for (uint32_t y = 0; y < h; ++y) {
       for (uint32_t x = 0; x < w; ++x) {
-        const uint8_t* p = pixels + (size_t(y) * row_texels + x) * 4;
-        uint8_t texel[4] = {p[0], p[1], p[2], p[3]};
+        const uint32_t x0 = x * tw / w, x1 = std::max(x0 + 1, (x + 1) * tw / w);
+        const uint32_t y0 = y * th / h, y1 = std::max(y0 + 1, (y + 1) * th / h);
+        uint32_t sum[4] = {};
+        for (uint32_t sy = y0; sy < y1; ++sy) {
+          const uint8_t* p = pixels + (size_t(sy) * row_texels + x0) * 4;
+          for (uint32_t sx = x0; sx < x1; ++sx, p += 4) {
+            for (int c = 0; c < 4; ++c) sum[c] += p[c];
+          }
+        }
+        const uint32_t n = (x1 - x0) * (y1 - y0);
+        uint8_t texel[4];
+        for (int c = 0; c < 4; ++c) texel[c] = uint8_t((sum[c] + n / 2) / n);
         if (r.swap_rb) std::swap(texel[0], texel[2]);
         uint8_t swapped[4];
         SwapBlock(xenos::Endian(r.endian), swapped, texel, 4);

@@ -561,6 +561,68 @@ DecodePool& Pool() {
 
 }  // namespace
 
+bool IsLetterSheet(const GuestTextureDesc& desc) {
+  return desc.fetch.format == xenos::TextureFormat::k_8 && desc.host_format == HostFormat::kR8 &&
+         desc.shape == TextureShape::k2D && desc.width == 256 && desc.height == 256 && desc.mip_levels == 1;
+}
+
+namespace {
+
+// Cubic interpolation between the sheet's coverage values, then a steeper ramp around the half-covered line, which is
+// where the letter's edge runs.
+void EnlargeLetters(const GuestTextureDesc& desc, TextureUpload& upload) {
+  constexpr uint32_t S = kLetterScale;
+  constexpr float kSteep = 2.4f, kEdge = 0.46f;
+  const uint32_t w = desc.width, h = desc.height, pitch = upload.row_pitch[0];
+  const std::vector<uint8_t>& in = upload.levels[0];
+  float weight[S][4];
+  for (uint32_t i = 0; i < S; ++i) {
+    const float t = (float(i) + 0.5f) / S + 0.5f - (i >= S / 2 ? 1.0f : 0.0f);
+    weight[i][0] = 0.5f * (-t + 2 * t * t - t * t * t);
+    weight[i][1] = 0.5f * (2 - 5 * t * t + 3 * t * t * t);
+    weight[i][2] = 0.5f * (t + 4 * t * t - 3 * t * t * t);
+    weight[i][3] = 0.5f * (-t * t + t * t * t);
+  }
+  std::vector<uint8_t> out(size_t(w) * S * h * S);
+  std::vector<float> wide(size_t(w) * S * h, 0.0f);
+  std::vector<uint8_t> used(h, 0);
+  for (uint32_t y = 0; y < h; ++y) {
+    const uint8_t* row = &in[size_t(y) * pitch];
+    used[y] = std::any_of(row, row + w, [](uint8_t v) { return v != 0; });
+    if (!used[y]) continue;
+    float* to = &wide[size_t(y) * w * S];
+    for (uint32_t x = 0; x < w * S; ++x) {
+      const uint32_t i = x % S;
+      const int32_t at = int32_t(x / S) - (i < S / 2 ? 1 : 0);
+      float v = 0;
+      for (int32_t k = 0; k < 4; ++k) v += weight[i][k] * float(row[std::clamp(at + k - 1, 0, int32_t(w) - 1)]);
+      to[x] = v / 255.0f;
+    }
+  }
+  for (uint32_t y = 0; y < h * S; ++y) {
+    const uint32_t i = y % S;
+    const int32_t at = int32_t(y / S) - (i < S / 2 ? 1 : 0);
+    const float* rows[4];
+    bool any = false;
+    for (int32_t k = 0; k < 4; ++k) {
+      const int32_t from = std::clamp(at + k - 1, 0, int32_t(h) - 1);
+      any |= used[from] != 0;
+      rows[k] = &wide[size_t(from) * w * S];
+    }
+    if (!any) continue;
+    uint8_t* to = &out[size_t(y) * w * S];
+    const float* k = weight[i];
+    for (uint32_t x = 0; x < w * S; ++x) {
+      const float v = k[0] * rows[0][x] + k[1] * rows[1][x] + k[2] * rows[2][x] + k[3] * rows[3][x];
+      to[x] = uint8_t(std::clamp((v - kEdge) * kSteep + 0.5f, 0.0f, 1.0f) * 255.0f + 0.5f);
+    }
+  }
+  upload.levels[0] = std::move(out);
+  upload.row_pitch[0] = w * S;
+}
+
+}  // namespace
+
 bool UnresolvedDepth(const GuestTextureDesc& desc) {
   return desc.fetch.format == xenos::TextureFormat::k_24_8 || desc.fetch.format == xenos::TextureFormat::k_24_8_FLOAT;
 }
@@ -729,6 +791,7 @@ bool DecodeInto(const GuestTextureDesc& desc, const Snapshot* snap, TextureUploa
       upload->row_pitch.push_back(out_pitch);
     }
   }
+  if (IsLetterSheet(desc)) EnlargeLetters(desc, *upload);
   return true;
 }
 

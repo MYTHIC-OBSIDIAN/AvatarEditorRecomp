@@ -400,10 +400,15 @@ struct TextureCacheEntry {
   uint64_t uploaded = UINT64_MAX;  // frame of the last upload
   // Host textures this entry rotates through when its memory is rewritten more than once in a frame, with the host
   // version each one holds; slot 0 is desc.id itself.
-  static constexpr int kRing = 4;
-  uint32_t ring_id[kRing] = {};
-  uint32_t ring_version[kRing] = {};
-  int ring_at = 0;
+  // The ring grows with the most rewrites any one frame has made. The glyph cache is the deep one: once it is full,
+  // each line of text a page draws can push out letters an earlier line of the same frame still needs.
+  static constexpr size_t kRingLimit = 64;
+  struct RingSlot {
+    uint32_t id = 0, version = 0;
+  };
+  std::vector<RingSlot> ring = std::vector<RingSlot>(4);
+  size_t ring_at = 0;
+  size_t moves = 0;  // steps along the ring in the frame of the last upload
 };
 std::unordered_map<uint64_t, TextureCacheEntry> g_textures;
 std::unordered_map<uint32_t, uint64_t> g_texture_ids;  // host id -> g_textures key, for eviction notices
@@ -422,8 +427,8 @@ void ForgetHostTexture(uint32_t id) {
   if (entry_it == g_textures.end()) return;
   TextureCacheEntry& entry = entry_it->second;
   if (entry.desc.id == id) entry.version = 0;
-  for (int i = 0; i < TextureCacheEntry::kRing; ++i) {
-    if (entry.ring_id[i] == id) entry.ring_version[i] = 0;
+  for (auto& slot : entry.ring) {
+    if (slot.id == id) slot.version = 0;
   }
 }
 TextureBinding FinishBinding(TextureBinding out, uint64_t key, TextureCacheEntry& entry);
@@ -641,8 +646,9 @@ TextureBinding BindTexture(const D3DDevice* device, const PackBinding& b, uint8_
     }
     entry.desc.id = NewTextureId(key);
     entry.desc.kind = ResourceKind::kSampledTexture;
-    entry.desc.width = desc.width;
-    entry.desc.height = desc.height;
+    const uint32_t enlarged = IsLetterSheet(desc) ? kLetterScale : 1;
+    entry.desc.width = desc.width * enlarged;
+    entry.desc.height = desc.height * enlarged;
     entry.desc.format = desc.host_format;
     entry.desc.shape = desc.shape;
     entry.desc.depth = desc.shape == TextureShape::k3D ? desc.depth : desc.shape == TextureShape::kStacked ? desc.layers
@@ -695,16 +701,26 @@ TextureBinding FinishBinding(TextureBinding out, uint64_t key, TextureCacheEntry
   if (upload && entry.uploaded == frame) {
     // The host applies a frame's uploads before its draws, so a second rewrite of the same memory within one frame
     // (XUI decodes one icon after another into a scratch texture and bakes each) moves to the next host texture of
-    // the ring; a frame that rewrites more often than the ring is deep wraps onto the oldest copy.
-    entry.ring_id[entry.ring_at] = entry.desc.id;
-    entry.ring_version[entry.ring_at] = entry.version;
-    entry.ring_at = (entry.ring_at + 1) % TextureCacheEntry::kRing;
-    if (!entry.ring_id[entry.ring_at]) entry.ring_id[entry.ring_at] = NewTextureId(key);
-    entry.desc.id = entry.ring_id[entry.ring_at];
-    entry.version = entry.ring_version[entry.ring_at];
+    // the ring, which gains a place when the frame has been all the way round.
+    entry.ring[entry.ring_at] = {entry.desc.id, entry.version};
+    ++entry.moves;
+    size_t next = entry.ring_at + 1;
+    if (entry.moves >= entry.ring.size() && entry.ring.size() < TextureCacheEntry::kRingLimit) {
+      entry.ring.insert(entry.ring.begin() + ptrdiff_t(next), TextureCacheEntry::RingSlot{});
+      if (entry.ring.size() % 8 == 0) {
+        REXGPU_INFO("[gpu] texture {:#010x} {}x{} rewritten {} times in one frame", desc.base_address, desc.width,
+                    desc.height, entry.moves + 1);
+      }
+    }
+    entry.ring_at = next % entry.ring.size();
+    auto& slot = entry.ring[entry.ring_at];
+    if (!slot.id) slot.id = NewTextureId(key);
+    entry.desc.id = slot.id;
+    entry.version = slot.version;
     out.texture = entry.desc;
   }
   if (upload) {
+    if (entry.uploaded != frame) entry.moves = 0;
     entry.uploaded = frame;
     if (watched) {
       entry.sample = sample ? sample : SampleTexture(desc);

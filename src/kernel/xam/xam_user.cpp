@@ -12,6 +12,8 @@
 // Disable warnings about unused parameters for kernel functions
 #pragma GCC diagnostic ignored "-Wunused-parameter"
 
+#include <ctime>
+#include <fstream>
 #include <cstdio>
 #include <cstring>
 
@@ -1399,6 +1401,25 @@ static bool SaveAvatarSideFile(const char* name, const uint8_t* data, size_t siz
   return true;
 }
 
+// A dated copy the player can find: "Gamer Pictures" beside the exe.
+void KeepPicture(const char* kind, const uint8_t* data, size_t size) {
+  if (!data || size < 24) return;
+  std::error_code ec;
+  const auto folder = rex::filesystem::GetExecutableFolder() / "Gamer Pictures";
+  std::filesystem::create_directories(folder, ec);
+  const std::time_t now = std::time(nullptr);
+  char stamp[32] = "";
+  if (const std::tm* local = std::localtime(&now)) std::strftime(stamp, sizeof(stamp), "%Y-%m-%d %H.%M.%S", local);
+  const auto path = folder / (std::string(kind) + " " + stamp + ".png");
+  std::ofstream file(path, std::ios::binary | std::ios::trunc);
+  file.write(reinterpret_cast<const char*>(data), std::streamsize(size));
+  if (file) {
+    REXKRNL_INFO("[gamerpic] kept {}", path.string());
+  } else {
+    REXKRNL_WARN("[gamerpic] cannot write {}", path.string());
+  }
+}
+
 static bool LooksLikePng(const uint8_t* p, u32 size) {
   return p && size > 8 && p[0] == 0x89 && p[1] == 'P' && p[2] == 'N' && p[3] == 'G';
 }
@@ -1450,6 +1471,7 @@ u32 XamWriteGamerTileEx_entry(u32 user_index, u32 kind, u32 title_id, u32 unk4, 
                   (u32(bufs[i][18]) << 8) | u32(bufs[i][19]);
     const char* name = w >= 64 ? "gamerpic.png" : "gamerpic_small.png";
     if (SaveAvatarSideFile(name, bufs[i], sizes[i])) saved++;
+    if (w >= 64) KeepPicture("Gamer picture", bufs[i], sizes[i]);
   }
   if (saved) {
     result = X_ERROR_SUCCESS;
