@@ -364,6 +364,8 @@ def main():
                             '-c:a', 'pcm_s16le', '-map_metadata', '-1', '-fflags', '+bitexact', wav], check=True)
             files['music.wav'] = open(wav, 'rb').read()
     b = io.BytesIO(); background_crop(*G.get('size', (1280, 720))).save(b, 'JPEG', quality=95); files['MEDIA/background.jpg'] = files['controlp/aura_background.jpg'] = b.getvalue()
+    # the console's faint badge in the corner of the backdrop
+    for n in ('Legend_Menu', 'SphereHighlight'): files[f'controlp/{n}.png'] = png(Image.new('RGBA', (96, 96)))
     # the lights and the white floor that lay over the green one
     for n, size in (('aura_floor', (8, 720)), ('aura_highlight', (1282, 414)), ('aura_lowlight', (1288, 408))): files[f'controlp/{n}.png'] = png(Image.new('RGBA', size))
     jobs = art()

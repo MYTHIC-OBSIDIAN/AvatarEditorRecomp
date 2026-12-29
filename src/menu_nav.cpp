@@ -87,9 +87,6 @@ Screen Gather(uint32_t root) {
       s.left_strip = e;
     } else if (name == "RightOffscreenItems") {
       s.right_strip = e;
-    } else if (name == "Logos") {
-      // The console's faint badge in the corner of the backdrop.
-      xui::WriteFloat(e + xui::kOpacity, 0.0f);
     } else if (name == "LegendTriggers") {
       for (uint32_t c = xui::Read32(e + xui::kFirstChild); c; c = xui::Read32(c + xui::kNext)) {
         const std::string side = xui::Name(c);
