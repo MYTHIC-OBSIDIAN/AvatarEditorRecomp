@@ -256,7 +256,8 @@ class AvatareditorApp : public rex::ReXApp {
 
       // F8 steps through the menu themes; the title says which, since the menus only change at the next launch.
       if (e.virtual_key() == rex::ui::VirtualKey::kF8 && window) {
-        window->SetTitle("Avatar Editor - theme: " + ae::theme::Next() + " (restart to apply)");
+        ae::theme::Next();
+        window->SetTitle(ae::theme::WindowTitle());
         e.set_handled(true);
         return;
       }

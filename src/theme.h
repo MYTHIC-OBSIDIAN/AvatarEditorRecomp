@@ -6,7 +6,9 @@
 namespace ae::theme {
 
 // Steps to the next built-in theme and writes it to the config file; the menus are drawn in it from the next launch.
-// Returns its name.
-std::string Next();
+void Next();
+
+// Any thread: "Avatar Editor", and the picked theme once Next has changed it.
+std::string WindowTitle();
 
 }  // namespace ae::theme

@@ -33,6 +33,9 @@ REXCVAR_DEFINE_STRING(theme_background, "", "AE",
 namespace ae::theme {
 namespace {
 
+std::mutex g_picked_mutex;
+std::string g_picked;  // the theme F8 stopped at, empty until it is pressed
+
 PPCFunc* OriginalExport(const char* name) {
   HMODULE runtime = GetModuleHandleW(L"rexruntimerd.dll");
   if (!runtime) runtime = GetModuleHandleW(L"rexruntime.dll");
@@ -118,7 +121,7 @@ void SaveTheme(const std::string& name) {
 
 }  // namespace
 
-std::string Next() {
+void Next() {
   const auto& presets = Presets();
   const std::string current = REXCVAR_GET(theme);
   size_t next = 0;
@@ -128,7 +131,13 @@ std::string Next() {
   const std::string name = presets[next].name;
   rex::cvar::SetFlagByName("theme", name);
   SaveTheme(name);
-  return name;
+  std::lock_guard lock(g_picked_mutex);
+  g_picked = name;
+}
+
+std::string WindowTitle() {
+  std::lock_guard lock(g_picked_mutex);
+  return g_picked.empty() ? "Avatar Editor" : "Avatar Editor - theme: " + g_picked + " (restart to apply)";
 }
 
 }  // namespace ae::theme

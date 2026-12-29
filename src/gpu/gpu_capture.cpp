@@ -22,6 +22,7 @@
 #include <rex/system/kernel_state.h>
 #include <rex/types.h>
 
+#include "theme.h"
 #include "gpu/gpu.h"
 #include "gpu/gpu_cmdbuf.h"
 #include "gpu/gpu_tracker.h"
@@ -312,7 +313,7 @@ REX_HOOK_RAW(sub_9211DA80) {
       const double fps = double(window_frames) * 1e9 / double(std::chrono::duration_cast<std::chrono::nanoseconds>(elapsed).count());
       char text[64];
       std::snprintf(text, sizeof text, "%.1f fps", fps);
-      ae::gpu::SetWindowTitle(std::string("Avatar Editor | ") + text);
+      ae::gpu::SetWindowTitle(ae::theme::WindowTitle() + " | " + text);
       window_start = Clock::now();
       window_frames = 0;
     }
