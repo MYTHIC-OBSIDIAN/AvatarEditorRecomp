@@ -204,7 +204,7 @@ def art():
         return render(128, 64, out, SCALE)
     M('photobooth_distance_close.png', distance, True); M('photobooth_distance_far.png', distance, False)
     beam = lambda a, b: f'<defs><linearGradient id="q" x2="0" y2="1"><stop offset="0" stop-color="{a}" stop-opacity=".8"/><stop offset="1" stop-color="{b}" stop-opacity="0"/></linearGradient></defs><path d="M72 0H184L206 470H50Z" fill="url(#q)" filter="url(#b3)"/><path d="M108 0H148L156 430H100Z" fill="url(#q)" filter="url(#b3)" opacity=".6"/>'
-    M('avatar_selection_beam.png', render, 256, 508, beam('#8cc4ff', '#3f7cc0')); M('avatar_selection_beam_female.png', render, 256, 508, beam('#8cc4ff', '#3f7cc0'))
+    M('avatar_selection_beam.png', render, 256, 508, beam('#f59bff', '#a23fd6')); M('avatar_selection_beam_female.png', render, 256, 508, beam('#f59bff', '#a23fd6'))
     M('rainbow_blur.png', render, 400, 131, '<defs><radialGradient id="q"><stop offset="0" stop-color="#4f8fd8" stop-opacity=".55"/><stop offset="1" stop-color="#4f8fd8" stop-opacity="0"/></radialGradient></defs><ellipse cx="200" cy="65" rx="190" ry="60" fill="url(#q)"/>')
     M('camera_back.png', camera_back)
     for n, seed in (('outfits_tutorial.png', 1), ('popup_props.png', 2), ('popup_awards.jpg', 3)): M(n, banner, n, seed)

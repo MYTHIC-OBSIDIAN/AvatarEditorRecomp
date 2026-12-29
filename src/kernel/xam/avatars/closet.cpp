@@ -6,6 +6,8 @@
 
 #include "closet.h"
 
+#include "strb.h"
+
 #include <algorithm>
 #include <cctype>
 #include <cstdio>
@@ -444,6 +446,66 @@ bool Closet::HasItemBytes(const AssetId& id) const {
   }
   std::error_code ec;
   return !dir_.empty() && std::filesystem::exists(dir_ / (guid + ".bin"), ec);
+}
+
+uint32_t ColorSets::colors_per_set() const {
+  uint32_t count = 1;
+  for (const auto& set : sets) {
+    if (set[2] != set[1]) return 3;
+    if (set[1] != set[0]) count = 2;
+  }
+  return count;
+}
+
+// Layout: u32 set count, 3 x { u32 base ARGB, u32 bit width }, then for every set three packed offsets, each `width`
+// bits, least significant first, to add to its base. A one-set table has zero widths and nothing after the header.
+static ColorSets ParseColorSets(const std::vector<uint8_t>& item) {
+  ColorSets out;
+  const uint8_t* table = nullptr;
+  size_t size = 0;
+  if (item.empty() || !strb::GetSTRBBlock(item.data(), item.size(), strb::STRBBlockId::kCustomColorTable, table, size) ||
+      size < 28) {
+    return out;
+  }
+  // The count doubles as the endianness probe.
+  const bool le = !(table[2] | table[3]);
+  const auto word = [&](size_t at) {
+    const uint8_t* p = table + at;
+    return le ? uint32_t(p[0]) | uint32_t(p[1]) << 8 | uint32_t(p[2]) << 16 | uint32_t(p[3]) << 24
+              : uint32_t(p[0]) << 24 | uint32_t(p[1]) << 16 | uint32_t(p[2]) << 8 | uint32_t(p[3]);
+  };
+  const uint32_t count = word(0);
+  uint32_t base[3], width[3];
+  for (int i = 0; i < 3; ++i) {
+    base[i] = word(4 + i * 8);
+    width[i] = word(8 + i * 8);
+  }
+  if (!(base[0] | base[1] | base[2])) return out;
+  const bool packed = count >= 1 && count <= 15 && width[0] <= 32 && width[1] <= 32 && width[2] <= 32 &&
+                      28 * 8 + size_t(count) * (width[0] + width[1] + width[2]) <= size * 8;
+  size_t bit = 28 * 8;
+  for (uint32_t set = 0; set < (packed ? count : 1); ++set) {
+    std::array<uint32_t, 3> colors{};
+    for (int i = 0; i < 3; ++i) {
+      uint32_t offset = 0;
+      for (uint32_t k = 0; packed && k < width[i]; ++k, ++bit) offset |= uint32_t(table[bit >> 3] >> (bit & 7) & 1) << k;
+      colors[i] = base[i] + offset;
+    }
+    out.sets.push_back(colors);
+  }
+  return out;
+}
+
+const ColorSets& Closet::Colors(const AssetId& id) const {
+  const std::string guid = id.to_string();
+  std::lock_guard<std::mutex> lock(colors_mutex_);
+  auto it = colors_.find(guid);
+  if (it == colors_.end()) {
+    std::vector<uint8_t> bytes;
+    ReadItemBytes(id, bytes);
+    it = colors_.emplace(guid, ParseColorSets(bytes)).first;
+  }
+  return it->second;
 }
 
 bool Closet::ReadItemBytes(const AssetId& id, std::vector<uint8_t>& out) const {

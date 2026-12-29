@@ -540,9 +540,37 @@ static bool PickRandomCatalogAsset(const avatars::AssetPack& pack,
   return false;
 }
 
-// Re-dress a preset-derived avatar with random stock catalog picks. The
+// A random closet top or bottom that fits the body, in one of its colours. Only items made for that slot count, not
+// costumes that happen to cover it.
+static bool PickRandomClosetItem(uint32_t category, uint32_t body_bit, uint32_t& rng,
+                                 avatars::X_AVATAR_COMPONENT_INFO* out) {
+  auto next = [&rng]() {
+    rng = rng * 1664525u + 1013904223u;
+    return rng >> 8;
+  };
+  namespace cat = avatars::ComponentCategory;
+  std::vector<const avatars::ClosetItem*> fitting;
+  for (const auto& item : avatars::GetCloset().items()) {
+    if ((item.bodies & body_bit) && (item.categories & category) &&
+        !(item.categories & ~(category | uint32_t(cat::kWristwear)))) {
+      fitting.push_back(&item);
+    }
+  }
+  if (fitting.empty()) return false;
+  const auto& item = *fitting[next() % fitting.size()];
+  *out = {};
+  out->asset_id = item.id;
+  out->categories = static_cast<uint16_t>(item.categories);
+  if (const auto& sets = avatars::GetCloset().Colors(item.id).sets; sets.size() > 1) {
+    const auto& set = sets[next() % sets.size()];
+    for (int i = 0; i < 3; ++i) out->custom_colors[i] = set[i];
+  }
+  return true;
+}
+
+// Re-dress a preset-derived avatar with a closet top and bottom and random stock hair and shoes. The
 // preset guarantees a loader-valid base (body, head, blend shapes); this
-// supplies the variety a console's random lineup has.
+// supplies the variety a console's random lineup has. The closet has no bottoms for women, so theirs stay stock.
 static void RandomizeAvatarFromCatalog(avatars::X_AVATAR_METADATA* out, uint32_t body_bit,
                                        uint32_t& rng) {
   namespace cat = avatars::ComponentCategory;
@@ -568,13 +596,11 @@ static void RandomizeAvatarFromCatalog(avatars::X_AVATAR_METADATA* out, uint32_t
       is_companion[partner] = true;
     }
   }
-  // Always dress the four core slots, sometimes accessorize. A pick whose
-  // categories already cover a later slot (a one-piece top) skips it.
+  // A pick whose categories already cover a later slot (a one-piece) skips it.
   const struct {
     uint32_t category;
     uint32_t chance_pct;
-  } kSlots[] = {{cat::kHair, 100}, {cat::kTop, 100}, {cat::kBottom, 100},
-                {cat::kShoes, 100}, {cat::kHat, 25},  {cat::kGlasses, 15}};
+  } kSlots[] = {{cat::kHair, 100}, {cat::kTop, 100}, {cat::kBottom, 100}, {cat::kShoes, 100}};
   avatars::X_AVATAR_COMPONENT_INFO core[4] = {};
   uint32_t n_core = 0;
   std::memset(out->components, 0, sizeof(out->components));
@@ -590,20 +616,23 @@ static void RandomizeAvatarFromCatalog(avatars::X_AVATAR_METADATA* out, uint32_t
     if ((next() % 100u) >= s.chance_pct) {
       continue;
     }
-    avatars::AssetId id;
-    uint16_t categories = 0;
-    if (!PickRandomCatalogAsset(*pack, is_companion, s.category, body_bit, rng, &id,
-                                &categories)) {
-      continue;
+    avatars::X_AVATAR_COMPONENT_INFO pick{};
+    if (!(s.category & (cat::kTop | cat::kBottom)) || !PickRandomClosetItem(s.category, body_bit, rng, &pick)) {
+      avatars::AssetId id;
+      uint16_t categories = 0;
+      if (!PickRandomCatalogAsset(*pack, is_companion, s.category, body_bit, rng, &id, &categories)) {
+        continue;
+      }
+      pick.asset_id = id;
+      pick.categories = categories;
     }
-    out->components[slot].asset_id = id;
-    out->components[slot].categories = categories;
+    const uint32_t categories = pick.categories;
+    out->components[slot] = pick;
     ++slot;
     covered |= categories;
     if ((s.category & (cat::kHair | cat::kTop | cat::kBottom | cat::kShoes)) &&
         n_core < rex::countof(core)) {
-      core[n_core].asset_id = id;
-      core[n_core].categories = categories;
+      core[n_core] = pick;
       ++n_core;
     }
   }
@@ -755,7 +784,7 @@ static void BuildRandomAvatarMetadata(avatars::X_AVATAR_METADATA* out, uint32_t 
       uint32_t category;
       uint32_t chance_pct;
     } kSlots[] = {{cat::kHair, 100}, {cat::kTop, 100}, {cat::kBottom, 100},
-                  {cat::kShoes, 100}, {cat::kHat, 35},  {cat::kGlasses, 20}};
+                  {cat::kShoes, 100}};
     uint32_t slot = 0;
     for (const auto& s : kSlots) {
       if (slot >= rex::countof(out->components)) {
@@ -764,7 +793,10 @@ static void BuildRandomAvatarMetadata(avatars::X_AVATAR_METADATA* out, uint32_t 
       if ((next() % 100u) >= s.chance_pct) {
         continue;
       }
-      if (PickRandomPackAsset(*pack, s.category, body_bit, rng, &picked)) {
+      if ((s.category & (cat::kTop | cat::kBottom)) &&
+          PickRandomClosetItem(s.category, body_bit, rng, &out->components[slot])) {
+        ++slot;
+      } else if (PickRandomPackAsset(*pack, s.category, body_bit, rng, &picked)) {
         out->components[slot].asset_id = picked;
         out->components[slot].categories = static_cast<uint16_t>(s.category);
         ++slot;
@@ -841,8 +873,9 @@ u32 XamAvatarGetAssets_entry(ppc_ptr_t<X_AVATAR_METADATA> avatar_metadata_ptr,
     // that never reaches the avatar shows up as silence here. 
     for (const auto& comp : metadata->components) {
       if (!comp.asset_id.is_zero() && !avatars::IsStockPackId(comp.asset_id)) {
-        REXKRNL_INFO("[avatar] build wears {} cats={:#x}", comp.asset_id.to_string(),
-                     uint16_t(comp.categories));
+        REXKRNL_INFO("[avatar] build wears {} cats={:#x} colors={:06x}/{:06x}/{:06x}", comp.asset_id.to_string(),
+                     uint16_t(comp.categories), comp.custom_colors[0] & 0xFFFFFFu, comp.custom_colors[1] & 0xFFFFFFu,
+                     comp.custom_colors[2] & 0xFFFFFFu);
         if (!avatars::GetCloset().HasItemBytes(comp.asset_id)) {
           REXKRNL_INFO("[avatar] worn item {} is not in the closet, fetching it: {}",
                        comp.asset_id.to_string(),
@@ -1044,11 +1077,12 @@ static bool IdentifyAssetBlob(const uint8_t* data, size_t size, avatars::AssetId
 // item's categories overlap comes off, garments that left a required slot
 // bare come back from the manifest's own fallbacks, then the item goes in.
 static bool WearComponent(avatars::X_AVATAR_METADATA& meta, const avatars::AssetId& id,
-                          uint16_t categories) {
+                          uint16_t categories, const rex::be<uint32_t>* colors, uint32_t color_count) {
   using namespace avatars::ComponentCategory;
   avatars::X_AVATAR_COMPONENT_INFO item{};
   item.asset_id = id;
   item.categories = categories;
+  for (uint32_t i = 0; i < color_count; ++i) item.custom_colors[i] = colors[i];
   if (categories & kBody) {
     meta.body_component = item;
     return true;
@@ -1124,7 +1158,10 @@ u32 XamAvatarSetCustomAsset_entry(u32 buffer_size, mapped_void asset_data_ptr,
   if (!avatars::IsStockPackId(id)) {
     avatars::GetCloset().RegisterCustomItem(id, data, buffer_size);
   }
-  if (!WearComponent(*meta, id, categories)) {
+  const auto* colors = custom_color_count
+                           ? mem->TranslateVirtual<const rex::be<uint32_t>*>(custom_colors_ptr.guest_address())
+                           : nullptr;
+  if (!WearComponent(*meta, id, categories, colors, custom_color_count)) {
     REXKRNL_WARN("[avatar] SetCustomAsset: no free component slot for {}", id.to_string());
     return 0x80004005u;
   }
@@ -1672,7 +1709,9 @@ struct X_AVATAR_ASSET_INFO {
   uint8_t body_mask;                    // 0x014
   uint8_t random_body_mask;             // 0x015
   rex::be<uint32_t> flags;              // 0x018
-  uint8_t unknown[164];                 // 0x01C
+  uint8_t color_counts;                 // 0x01C  colour sets << 4 | colours that differ between them
+  uint8_t colors[15 * 9];               // 0x01D  the sets, three R, G, B colours each
+  uint8_t unknown[28];                  // 0x0A4
   rex::be<uint32_t> subcategory;        // 0x0C0
   avatars::AssetId associated_ids[2];   // 0x0C4
   rex::be<uint16_t> name[64];           // 0x0E4
@@ -2061,6 +2100,18 @@ u32 XamAvatarBeginEnumAssets_entry(u32 user_index, u32 items_per_enumerate, u32 
       guest_info->skeleton_version_mask = 0x3;
       guest_info->subcategory = 0;
       CopyUtf8ToUtf16(item.name, guest_info->name, rex::countof(guest_info->name));
+      // More than one colour set brings up the editor's own badge and colour page.
+      if (const auto& colors = avatars::GetCloset().Colors(item.id); colors.sets.size() > 1) {
+        guest_info->color_counts = uint8_t(colors.sets.size() << 4 | colors.colors_per_set());
+        uint8_t* out = guest_info->colors;
+        for (const auto& set : colors.sets) {
+          for (uint32_t argb : set) {
+            *out++ = uint8_t(argb >> 16);
+            *out++ = uint8_t(argb >> 8);
+            *out++ = uint8_t(argb);
+          }
+        }
+      }
       if (item.is_award) {
         // The editor's database builder (AvatarEditor.xex sub_92210208)
         // routes an entry to the per-game Awards page when flags bit 0x100

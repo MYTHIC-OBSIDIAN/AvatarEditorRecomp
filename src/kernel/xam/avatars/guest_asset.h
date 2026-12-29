@@ -71,7 +71,8 @@ static_assert_size(X_AVATAR_METADATA_TEXTURE, 32);
 struct X_AVATAR_COMPONENT_INFO {
   AssetId asset_id;
   be<uint16_t> categories;
-  be<uint8_t> maybe_padding[14];
+  uint8_t padding[2];
+  be<uint32_t> custom_colors[3];  // the colour set picked for it, ARGB; zeros = the item's own first
 
   bool matches(uint32_t category_mask) const {
     return !asset_id.is_zero() && !!(categories & category_mask);

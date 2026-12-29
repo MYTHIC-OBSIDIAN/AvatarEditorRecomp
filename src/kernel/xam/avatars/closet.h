@@ -31,6 +31,7 @@
 #ifndef REX_AVATARS_CLOSET_H_
 #define REX_AVATARS_CLOSET_H_
 
+#include <array>
 #include <filesystem>
 #include <mutex>
 #include <string>
@@ -65,6 +66,13 @@ bool IsAwardId(const AssetId& id);
 // The granting title id encoded in an award/marketplace id (d[4..7]).
 uint32_t TitleIdOf(const AssetId& id);
 
+// An item's colour sets (STRB block 7), each the ARGB colours for CUSTOM_0..2. The first is what it comes in.
+struct ColorSets {
+  std::vector<std::array<uint32_t, 3>> sets;
+  // How many of a set's three colours tell its sets apart: 1, 2 or 3.
+  uint32_t colors_per_set() const;
+};
+
 class Closet {
  public:
   // Loads closet_index.tsv from the directory. Missing dir/index = empty
@@ -83,6 +91,9 @@ class Closet {
   // Whether the bytes are at hand (custom map or file), without touching the
   // index tables the guest thread may be rebuilding.
   bool HasItemBytes(const AssetId& id) const;
+
+  // Read from the item's bytes once and kept. No sets for an item without a table.
+  const ColorSets& Colors(const AssetId& id) const;
 
   // Keeps a blob the title pushed through XamAvatarSetCustomAsset, or one the
   // store fetched, so the loader resolves its id like any closet item; lives
@@ -122,6 +133,8 @@ class Closet {
   std::filesystem::path dir_;
   std::vector<ClosetItem> items_;
   std::unordered_map<std::string, size_t> by_guid_;  // guid string -> index
+  mutable std::mutex colors_mutex_;
+  mutable std::unordered_map<std::string, ColorSets> colors_;  // guid -> sets
   mutable std::mutex custom_mutex_;
   std::unordered_map<std::string, std::vector<uint8_t>> custom_items_;  // guid -> blob
   std::unordered_map<std::string, std::vector<uint8_t>> custom_icons_;  // guid -> png

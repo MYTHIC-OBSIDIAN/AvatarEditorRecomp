@@ -278,9 +278,9 @@ static void AeXuiSearchTick(PPCContext& ctx, uint8_t* base) {
     const uint32_t nav = 0x922E7604u;
     const uint32_t forced = rd32(nav + 35012u);
     const int top = int(rd32(nav));
-    // Awards pages (kind 16) and the gamer picture booth (52/53/75/77).
+    // Awards pages (kind 16), the gamer picture booth (52/53/75/77) and an item's colours (66).
     const auto unsearchable = [](uint32_t kind) {
-      return kind == 16u || kind == 52u || kind == 53u || kind == 75u || kind == 77u;
+      return kind == 16u || kind == 66u || kind == 52u || kind == 53u || kind == 75u || kind == 77u;
     };
     in_awards = unsearchable(forced);
     for (int i = 0; !in_awards && i <= top && i < 16; ++i) {

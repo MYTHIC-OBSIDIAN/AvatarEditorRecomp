@@ -719,39 +719,18 @@ static void GetShaderOverrides(
 // colors instead (skin/hair/white in 22, the item's black 23/24 placeholders
 // untouched) collapses the sum to texel.r * tint, which crushes cool-toned art
 // to black.
-// Layout (28 bytes): u32 version(=1), then 3 x { u32 ARGB color, u32
-// reserved } in CUSTOM_0..2 order.
+// A worn component carries the set picked for it; without one the item wears its first.
 static void ApplyItemColorTable(
-    const AssetId& asset_id,
+    const X_AVATAR_COMPONENT_INFO& component,
     std::vector<ShaderParameterOverride>& shader_parameter_overrides) {
-  std::vector<uint8_t> item_bytes;
-  if (!GetCloset().ReadItemBytes(asset_id, item_bytes) || item_bytes.empty()) {
-    return;
-  }
-  const uint8_t* table = nullptr;
-  size_t table_size = 0;
-  if (!strb::GetSTRBBlock(item_bytes.data(), item_bytes.size(),
-                          strb::STRBBlockId::kCustomColorTable, table,
-                          table_size) ||
-      table_size < 4 + 3 * 8) {
-    return;
-  }
-  auto read_u32 = [](const uint8_t* p, bool le) -> uint32_t {
-    return le ? (uint32_t(p[0]) | (uint32_t(p[1]) << 8) |
-                 (uint32_t(p[2]) << 16) | (uint32_t(p[3]) << 24))
-              : ((uint32_t(p[0]) << 24) | (uint32_t(p[1]) << 16) |
-                 (uint32_t(p[2]) << 8) | uint32_t(p[3]));
-  };
-  // Version word doubles as the endianness probe (LE 1 vs BE 0x01000000).
-  const bool le = read_u32(table, true) <= 0xFFFFu;
-  uint32_t colors[3];
-  bool any_nonzero = false;
-  for (size_t i = 0; i < 3; ++i) {
-    colors[i] = read_u32(&table[4 + i * 8], le);
-    any_nonzero |= colors[i] != 0;
-  }
-  if (!any_nonzero) {
-    return;
+  std::array<uint32_t, 3> colors{component.custom_colors[0], component.custom_colors[1],
+                                 component.custom_colors[2]};
+  if (!(colors[0] | colors[1] | colors[2])) {
+    const auto& sets = GetCloset().Colors(component.asset_id).sets;
+    if (sets.empty()) {
+      return;
+    }
+    colors = sets.front();
   }
   for (size_t i = 0; i < 3; ++i) {
     ShaderParameterOverride shader_parameter_override;
@@ -1206,7 +1185,7 @@ bool LoadAssetsToGuest(const X_AVATAR_METADATA& metadata,
       // 22/23/24). Later entries win inside OverrideShaderParameter's apply
       // loop, so pushing these after GetShaderOverrides overrides usage 22.
       if (!IsStockPackId(source_component.first.asset_id)) {
-        ApplyItemColorTable(source_component.first.asset_id,
+        ApplyItemColorTable(source_component.first,
                             shader_parameter_overrides);
       }
 
@@ -1246,7 +1225,7 @@ bool LoadAssetsToGuest(const X_AVATAR_METADATA& metadata,
     std::vector<ShaderParameterOverride> prop_overrides;
     GetShaderOverrides(metadata, ComponentCategory::kProp, prop_overrides);
     if (!IsStockPackId(prop_info.asset_id)) {
-      ApplyItemColorTable(prop_info.asset_id, prop_overrides);
+      ApplyItemColorTable(prop_info, prop_overrides);
     }
     if (!ModelToGuest(prop->model, &guest_prop->component_model, cpu_memory,
                       gpu_memory, prop_info.categories, {}, prop_overrides)) {
