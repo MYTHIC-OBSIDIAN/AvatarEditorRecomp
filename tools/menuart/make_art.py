@@ -1,13 +1,14 @@
 #!/usr/bin/env python3
 """Draws the menus' artwork and packs it into menuart.pack (read by src/menu_art.cpp).
 
-  make_art.py OUT.pack --background PICTURE [--glyphs FOLDER] [--keys FOLDER] [--music FILE]
+  make_art.py OUT.pack --background PICTURE [--glyphs FOLDER] [--keys FOLDER] [--icons FOLDER] [--music FILE]
               [--sheet SHEET.png]
 
 Needs rsvg-convert, Pillow, and ffmpeg for --music. PICTURE is what stands behind the avatar. --glyphs holds
 button_A.png and friends, the controller buttons shown in the hints (the originals stay where a file is missing); --keys
-holds Key_Enter.png, Mouse_left_click.png and friends for the keyboard and mouse. --music plays in place of the menu music."""
-import argparse, io, os, random, struct, subprocess, tempfile
+holds Key_Enter.png, Mouse_left_click.png and friends for the keyboard and mouse. --icons holds your own white-on-dark
+tile icons: props, accessories, headwear and dressup, as .png. --music plays in place of the menu music."""
+import argparse, base64, io, os, random, struct, subprocess, tempfile
 from concurrent.futures import ThreadPoolExecutor
 from PIL import Image, ImageDraw
 import icons
@@ -60,6 +61,7 @@ def palette(state):
                   'dis': ('#55637a', '#3a465b', '#101828', '#5a3a30')}[state]
 
 def tint(icon, state):
+    if callable(icon): return icon(state)
     f, m, k, o = palette(state)
     return icon.replace('{F}', f).replace('{M}', m).replace('{K}', k).replace('{O}', o)
 
@@ -313,13 +315,33 @@ def keys(folder):
     files['controlp/Blank.png'] = blank; files['MEDIA/Blank.png'] = png(Image.new('RGBA', (65, 75)))
     return files
 
+ICON_TILES = {'props': ('carry',), 'accessories': ('access',), 'headwear': ('hat', 'hat_female'), 'dressup': ('malecostume', 'femalecostume')}
+
+def supplied_icon(file):
+    """A white-on-dark picture as an icon: its light is the shape, painted in the state's main tone."""
+    light = Image.open(file).convert('L').point(lambda v: max(0, min(255, round((v - 45) * 255 / 180))))
+    light = light.crop(light.point(lambda v: 255 if v > 128 else 0).getbbox())
+    side = max(light.size)
+    shape = Image.new('L', (side, side)); shape.paste(light, ((side - light.width) // 2, (side - light.height) // 2))
+    shape = shape.resize((384, 384), Image.LANCZOS)
+    def draw(state):
+        pic = Image.new('RGBA', shape.size, palette(state)[0]); pic.putalpha(shape)
+        return f'<image width="100" height="100" href="data:image/png;base64,{base64.b64encode(png(pic)).decode()}"/>'
+    return draw
+
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument('out'); ap.add_argument('--background', required=True); ap.add_argument('--glyphs'); ap.add_argument('--sheet'); ap.add_argument('--keys'); ap.add_argument('--music')
+    ap.add_argument('out'); ap.add_argument('--background', required=True); ap.add_argument('--glyphs'); ap.add_argument('--sheet'); ap.add_argument('--keys'); ap.add_argument('--icons'); ap.add_argument('--music')
     o = ap.parse_args()
     G['background'] = Image.open(o.background)
     files = glyphs(o.glyphs) if o.glyphs else {}
     if o.keys: files.update(keys(o.keys))
+    for stem, tiles in (ICON_TILES.items() if o.icons else ()):
+        file = os.path.join(o.icons, stem + '.png')
+        if not os.path.exists(file): continue
+        for tile_name in tiles:
+            icons.TILES[tile_name] = supplied_icon(file)
+            if f'remove_{tile_name}' in icons.REMOVE: icons.REMOVE[f'remove_{tile_name}'] = icons.TILES[tile_name]
     if o.music:
         # level with the title's own tunes: many ambient tracks are mastered far quieter
         probe = subprocess.run(['ffmpeg', '-nostdin', '-i', o.music, '-af', 'volumedetect', '-f', 'null', '-'], stderr=subprocess.PIPE, text=True).stderr
