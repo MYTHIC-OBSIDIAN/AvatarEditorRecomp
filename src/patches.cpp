@@ -119,9 +119,21 @@ bool AE_AccessoryCount(PPCRegister& r3) {
 void AE_StyleButtonAt(PPCRegister& r4) { r4.s64 = TileSlot(kStyleChannels, r4.s32); }
 void AE_AccessoryButtonAt(PPCRegister& r4) { r4.s64 = TileSlot(kAccessoryChannels, r4.s32); }
 
-// Past the last slot the menu's own bounds check answers with no button.
+// Past the last slot the menu's own bounds check answers with no button. The search below follows every answer, so it
+// gets the first button, which it has already looked at, in place of the gap.
+bool g_searching_menu = false;
 void AE_MenuButtonAt(PPCRegister& r4) {
   if (r4.s32 >= 0) r4.s64 = r4.s32 < int32_t(std::size(kMenuSlots)) ? kMenuSlots[r4.s32] : 7;
+  if (g_searching_menu && r4.s32 == 7) r4.s64 = 0;
+}
+
+// sub_920ED918(navigator, page) goes back to the main menu with the button for that page picked, as after a gamer
+// picture is saved.
+REX_EXTERN(__imp__sub_920ED918);
+REX_HOOK_RAW(sub_920ED918) {
+  g_searching_menu = true;
+  __imp__sub_920ED918(ctx, base);
+  g_searching_menu = false;
 }
 
 // sub_920B10E0 picks the button legend's four captions; the fourth is Y. Caption 260 is "Avatar Marketplace" and 235
