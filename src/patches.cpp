@@ -11,6 +11,7 @@
 #include "generated/ae/ae_init.h"
 #include "kernel/xam/avatars/closet.h"
 #include "kernel/xam/marketplace.h"
+#include "menu_music.h"
 
 #include <rex/cvar.h>
 #include <rex/kernel/xam/avatar_search.h>
@@ -63,7 +64,7 @@ constexpr uint32_t kMainMenuVtable = 0x9201037Cu;
 // no button and leaves the first row's last place empty.
 constexpr int32_t kMenuSlots[] = {0, 1, 4, 7, 5, 6, 3};
 
-// Change My Style and its Accessories page show a tile only for what the closet has something of. Grid channels as in
+// Change My Style and its Accessories page show a tile only for what there is something of. Grid channels as in
 // xam_avatar.cpp's kChannelMap; the outfits page and an accessories page with anything on it always stay.
 constexpr uint32_t kStyleVtable = 0x9200F48Cu, kAccessoryVtable = 0x9200F0D0u;
 constexpr int kAccessories = -1, kOutfits = -2;
@@ -74,9 +75,9 @@ bool HasTile(int channel) {
   constexpr uint32_t kAvatarBody = 0x922E5FA8u;  // 0 male, 1 female
   const uint32_t body = MktGuestU32(kAvatarBody) == 1 ? 2u : 1u;
   if (channel == kOutfits) return true;
-  if (channel != kAccessories) return rex::kernel::xam::ClosetHasChannel(channel, body);
+  if (channel != kAccessories) return rex::kernel::xam::WardrobeHasChannel(channel, body);
   for (int each : kAccessoryChannels) {
-    if (rex::kernel::xam::ClosetHasChannel(each, body)) return true;
+    if (rex::kernel::xam::WardrobeHasChannel(each, body)) return true;
   }
   return false;
 }
@@ -278,6 +279,14 @@ void AE_TileBufferSize(PPCRegister& r11) {
 // The Y button outside the photo booth: both handlers only ever open the store.
 REX_HOOK_RAW(sub_920CC700) { ctx.r3.u64 = 0; }
 REX_HOOK_RAW(sub_920CF8E8) { ctx.r3.u64 = 0; }
+
+// sub_920A6BD0(tunes, fade) picks which set of tunes the title plays next. Set 3 is the piece Save and Exit ends on, so
+// the pack's own music makes way for it.
+REX_EXTERN(__imp__sub_920A6BD0);
+REX_HOOK_RAW(sub_920A6BD0) {
+  if (ctx.r3.u32 == 3) ae::menu_music::FadeOut();
+  __imp__sub_920A6BD0(ctx, base);
+}
 
 // sub_920AF358(texture, out) makes the lilac copy the item strips beside a page are drawn from. The strips are faded
 // already, so they show the item's own colours: the same texture, held once more for its new owner.

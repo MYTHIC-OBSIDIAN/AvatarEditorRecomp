@@ -1885,18 +1885,47 @@ int GetAvatarCatalogSearchScope() {
   return g_catalog_search_scope.load(std::memory_order_relaxed);
 }
 
-bool ClosetHasChannel(int channel, uint32_t body_mask) {
+static bool ClosetHasChannel(int channel, uint32_t body_mask) {
   for (const auto& item : avatars::GetCloset().items()) {
     if ((item.bodies & body_mask) && ChannelForCategories(item.categories) == channel) return true;
   }
   return false;
 }
 
-// The console's own wardrobe is left out: Change My Style offers the closet's items only. Head, body, hair and the
-// facial features still come from the pack, and a stock piece an avatar already wears still loads by its id.
-static bool IsStockClothing(uint32_t categories) {
+// The bodies a stock pack item is offered to. Change My Style is the closet's: the console's own clothes only fill the
+// grids the closet leaves empty, which can differ between men and women. Head, body, hair and the facial features always
+// come from the pack, and a stock piece an avatar already wears still loads by its id.
+static uint32_t OfferedStockBodies(uint32_t categories, uint32_t bodies) {
   constexpr uint32_t kWearables = 0x1FF8;  // tops through carryables
-  return (categories & kWearables) != 0;
+  if (!(categories & kWearables)) return bodies;
+  const int channel = ChannelForCategories(categories);
+  for (uint32_t body : {1u, 2u}) {
+    if ((bodies & body) && ClosetHasChannel(channel, body)) bodies &= ~body;
+  }
+  return bodies;
+}
+
+bool WardrobeHasChannel(int channel, uint32_t body) {
+  if (ClosetHasChannel(channel, body)) return true;
+  const avatars::AssetPack& pack = g_title_version < 3 && g_legacy_avatar_asset_pack.is_loaded()
+                                       ? g_legacy_avatar_asset_pack
+                                       : g_avatar_asset_pack;
+  const avatars::AssetPack& used = pack.is_loaded() ? pack : g_legacy_avatar_asset_pack;
+  if (!used.is_loaded()) return false;
+  // The menus ask for every tile on every look, and the pack never changes.
+  static std::mutex mutex;
+  static std::unordered_map<uint32_t, bool> known;
+  std::lock_guard<std::mutex> lock(mutex);
+  const auto [it, fresh] = known.try_emplace(uint32_t(channel) << 2 | body, false);
+  if (fresh) {
+    for (const auto& info : used.asset_infos()) {
+      if ((info.flags & 1) && (info.bodies & body) && ChannelForCategories(info.categories) == channel) {
+        it->second = true;
+        break;
+      }
+    }
+  }
+  return it->second;
 }
 
 uint32_t QueryAvatarCatalog(const std::string& query_utf8, size_t max_results,
@@ -1935,10 +1964,11 @@ uint32_t QueryAvatarCatalog(const std::string& query_utf8, size_t max_results,
       }
     }
     for (size_t index = 0; index < infos.size(); ++index) {
-      if (is_companion[index] || !(infos[index].flags & 1) || IsStockClothing(infos[index].categories)) {
+      const uint32_t offered = OfferedStockBodies(infos[index].categories, infos[index].bodies);
+      if (is_companion[index] || !(infos[index].flags & 1) || !offered) {
         continue;
       }
-      if (!in_scope(infos[index].categories, infos[index].bodies)) {
+      if (!in_scope(infos[index].categories, offered)) {
         continue;
       }
       auto name16 = pack->GetAssetNameByIndex(index);
@@ -2027,7 +2057,8 @@ u32 XamAvatarBeginEnumAssets_entry(u32 user_index, u32 items_per_enumerate, u32 
       if (!(asset_info.categories & category_mask) || !(asset_info.bodies & body_mask)) {
         continue;
       }
-      if (is_companion[index] || IsStockClothing(asset_info.categories)) {
+      const uint32_t offered = OfferedStockBodies(asset_info.categories, asset_info.bodies);
+      if (is_companion[index] || !(offered & body_mask)) {
         continue;
       }
       auto name = pack->GetAssetNameByIndex(index);
@@ -2059,7 +2090,7 @@ u32 XamAvatarBeginEnumAssets_entry(u32 user_index, u32 items_per_enumerate, u32 
       *guest_info = {};
       guest_info->asset_id = id;
       guest_info->categories = asset_info.categories;
-      guest_info->body_mask = asset_info.bodies;
+      guest_info->body_mask = offered;
       guest_info->random_body_mask = asset_info.random_bodies;
       guest_info->flags = asset_info.flags;
       guest_info->subcategory = asset_info.subcategory;

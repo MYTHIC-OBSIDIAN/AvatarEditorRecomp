@@ -37,8 +37,9 @@ std::string GetAvatarCatalogSearch();
 void SetAvatarCatalogSearchScope(int channel);
 int GetAvatarCatalogSearchScope();
 
-// Whether the closet has anything for that grid channel that fits a body in the mask (1 male, 2 female).
-bool ClosetHasChannel(int channel, uint32_t body_mask);
+// Whether that grid has anything to show for the body (1 male, 2 female): the closet's items or, without any, the
+// console's own.
+bool WardrobeHasChannel(int channel, uint32_t body);
 
 // Matches from the most recent enumeration that ran with a non-empty filter
 // (for the overlay's status line). Reset on each filtered enumeration.

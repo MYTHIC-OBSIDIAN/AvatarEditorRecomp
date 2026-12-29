@@ -1,8 +1,11 @@
 #include "menu_music.h"
 
 #include <algorithm>
+#include <atomic>
+#include <chrono>
 #include <cstdint>
 #include <cstring>
+#include <thread>
 
 #include <windows.h>
 #include <xaudio2.h>
@@ -18,10 +21,25 @@ REXCVAR_DEFINE_INT32(music_volume, 100, "Audio", "Menu music volume, 0-100").ran
 namespace ae::menu_music {
 namespace {
 IXAudio2* g_engine = nullptr;
+IXAudio2SourceVoice* g_voice = nullptr;
 }  // namespace
 
 void Stop() {
   if (g_engine) g_engine->StopEngine();
+}
+
+void FadeOut() {
+  static std::atomic<bool> fading{false};
+  if (!g_voice || fading.exchange(true)) return;
+  std::thread([] {
+    float from = 0.0f;
+    g_voice->GetVolume(&from);
+    for (int step = 15; step >= 0; --step) {
+      g_voice->SetVolume(from * float(step) / 16.0f);
+      std::this_thread::sleep_for(std::chrono::milliseconds(20));
+    }
+    g_voice->Stop(0);
+  }).detach();
 }
 
 void Start() {
@@ -47,7 +65,7 @@ void Start() {
   std::memcpy(&wave, format, 16);
 
   IXAudio2*& engine = g_engine;
-  static IXAudio2SourceVoice* voice = nullptr;
+  IXAudio2SourceVoice*& voice = g_voice;
   IXAudio2MasteringVoice* master = nullptr;
   CoInitializeEx(nullptr, COINIT_MULTITHREADED);
   XAUDIO2_BUFFER buffer{};

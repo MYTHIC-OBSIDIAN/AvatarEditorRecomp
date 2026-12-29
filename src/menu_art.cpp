@@ -178,7 +178,7 @@ Bytes BuildPackage(const std::string& section, const uint8_t* package, size_t si
     Bytes bytes;
   };
   // With the pack's own music (menu_music.cpp) the title's tunes play as its silent clip, which keeps its timelines
-  // running.
+  // running. The short piece Save and Exit ends on is kept.
   const bool own_music = pack.files.count("music.wav") != 0;
   std::vector<size_t> tunes;
   size_t silence = SIZE_MAX;
@@ -210,6 +210,7 @@ Bytes BuildPackage(const std::string& section, const uint8_t* package, size_t si
     }
     if (key == "silence.xma") silence = entries.size();
     if (own_music && key.size() > 4 && key.compare(key.size() - 4, 4, ".xma") == 0 &&
+        key.find("outro_music") == std::string::npos &&
         (key.rfind("avatars2_", 0) == 0 || key.rfind("avatar_steve_burke_", 0) == 0)) {
       tunes.push_back(entries.size());
     }
