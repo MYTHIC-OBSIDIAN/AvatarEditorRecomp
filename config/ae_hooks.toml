@@ -41,6 +41,32 @@ address = 0x920E6F08        # sub_920E6F08 entry: accessory button at index r4
 name = "AE_AccessoryButtonAt"
 registers = ["r4"]
 
+# The button hints: the row and page they are filled for, then each caption on its way in.
+[[midasm_hook]]
+address = 0x920B10E0        # sub_920B10E0 entry, r3 = hint row, r4 = page kind
+name = "AE_HintRow"
+registers = ["r3", "r4"]
+
+[[midasm_hook]]
+address = 0x920B1388
+name = "AE_HintTextA"
+registers = ["r5"]
+
+[[midasm_hook]]
+address = 0x920B13A0
+name = "AE_HintTextB"
+registers = ["r5"]
+
+[[midasm_hook]]
+address = 0x920B13B8
+name = "AE_HintTextX"
+registers = ["r5"]
+
+[[midasm_hook]]
+address = 0x920B13D0
+name = "AE_HintTextY"
+registers = ["r5"]
+
 # The button legend without the store's Y caption.
 [[midasm_hook]]
 address = 0x920B137C        # sub_920B10E0: the captions are picked, r25 = Y's
@@ -57,7 +83,7 @@ address = 0x9215E1B0
 name = "AE_SniffXuiSetText"
 registers = ["r3", "r4"]
 
-# D3DDevice_Swap entry (0x9211DA80): once-per-frame point for the Ctrl+F search tick, observe-only.
+# D3DDevice_Swap entry (0x9211DA80): once-per-frame point for the menu tick, observe-only.
 [[midasm_hook]]
 address = 0x9211DA80
 name = "AE_XuiFrameTick"

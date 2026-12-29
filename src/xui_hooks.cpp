@@ -1,4 +1,4 @@
-// xui_hooks.cpp: XUI-side title hooks (Ctrl+F heading, per-frame search tick, Kinect hint, gamma ramp capture).
+// xui_hooks.cpp: XUI-side title hooks (search heading, per-frame search tick, Kinect hint, gamma ramp capture).
 
 #include <atomic>
 #include <cstdint>
@@ -10,6 +10,7 @@
 #include "catalog_search.h"
 #include "gamma_ramp.h"
 #include "kernel/xam/marketplace.h"
+#include "menu_nav.h"
 #include "search_state.h"
 
 #include <rex/hook.h>
@@ -215,23 +216,8 @@ void AE_SniffXuiSetText(PPCRegister& r3, PPCRegister& r4) {
   // heading restores itself once the rewriting stops.
   if (is_heading) {
     char line[96];
-    int len =
+    const int len =
         ae_search::GetSearchStatusLine(line, sizeof(line));
-    // Nothing open or armed: append the search hint to the
-    // catalog's own heading.
-    if (len <= 0 && (g_aeCurCatalogScope.load(std::memory_order_relaxed) >= 0 ||
-                     ae_search::CurrentStorePage() != ae_search::StorePage::kNone)) {
-      int i = 0;
-      for (; i < 60; i++) {
-        const uint8_t hi = p[i * 2], lo = p[i * 2 + 1];
-        if (!hi && !lo) break;
-        line[i] = (!hi && lo >= 0x20 && lo < 0x7F) ? char(lo) : ' ';
-      }
-      if (i > 0) {
-        len = i + std::snprintf(line + i, sizeof(line) - size_t(i),
-                                " (Ctrl+F to search)");
-      }
-    }
     if (len > 0) {
       auto* mem = rex::system::kernel_state()->memory();
       if (!g_srchGuestTextEa) {
@@ -375,7 +361,7 @@ static void AeXuiSearchTick(PPCContext& ctx, uint8_t* base) {
     spawn_rebuild();
   }
 
-  // Filter apply/clear from the Ctrl+F box (Enter/Esc).
+  // Filter apply/clear from the search box (Enter/Esc).
   if (rebuild) {
     spawn_rebuild();
     s_srchArmed =
@@ -615,4 +601,5 @@ void AE_HookRawGammaRamp(PPCRegister& r4) {
 // D3DDevice_Swap entry, used only as the once-per-frame point for the search tick.
 void AE_XuiFrameTick() {
   AeXuiSearchTick(GuestCtx(), GuestBase());
+  ae::menu_nav::Tick();
 }

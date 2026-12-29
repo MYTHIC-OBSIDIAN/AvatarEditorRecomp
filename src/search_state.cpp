@@ -1,4 +1,4 @@
-// search_state.cpp: mutex-guarded Ctrl+F state, see search_state.h.
+// search_state.cpp: mutex-guarded item finder state, see search_state.h.
 #include "search_state.h"
 
 #include <atomic>
@@ -54,18 +54,19 @@ void SetSearchLabelPossessed(bool possessed) {
 int GetSearchStatusLine(char* utf8, int cap) {
   std::lock_guard<std::mutex> lk(g_srchMu);
   if (!utf8 || cap < 8) return 0;
-  // Applied but closed: the heading says the filter is live and how to edit it.
+  // Applied but closed: the heading says what the page is filtered to.
   if (!g_srchOpen && g_srchApplied && !g_srchQuery.empty()) {
     const int m = g_srchLines.empty()
-                      ? std::snprintf(utf8, size_t(cap), "Filter: %s  (Ctrl+F to edit)",
+                      ? std::snprintf(utf8, size_t(cap), "%s",
                                       g_srchQuery.c_str())
-                      : std::snprintf(utf8, size_t(cap), "Filter: %s  (%s, Ctrl+F to edit)",
+                      : std::snprintf(utf8, size_t(cap), "%s (%s)",
                                       g_srchQuery.c_str(), g_srchLines[0].c_str());
     return (m > 0 && m < cap) ? m : (m > 0 ? cap - 1 : 0);
   }
   if (!g_srchOpen) return 0;
   // Query plus match count only, the matches show in the grid through the filter.
-  int n = std::snprintf(utf8, size_t(cap), "Search: %s_", g_srchQuery.c_str());
+  const bool spelling = !g_srchQuery.empty() && g_srchQuery.back() == ']';
+  int n = std::snprintf(utf8, size_t(cap), spelling ? "Search: %s" : "Search: %s_", g_srchQuery.c_str());
   if (n < 0) return 0;
   if (!g_srchQuery.empty() && !g_srchLines.empty() && n < cap) {
     n += std::snprintf(utf8 + n, size_t(cap - n), "  (%s)", g_srchLines[0].c_str());

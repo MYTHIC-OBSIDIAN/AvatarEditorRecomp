@@ -8,4 +8,6 @@
 
 namespace ae_input {
 void OnHostKey(rex::ui::VirtualKey key, bool down, bool shift, bool ctrl, bool alt);
+// One press and release of a pad button (a kXInputPad* value).
+void PressPad(uint16_t pad_vk);
 }

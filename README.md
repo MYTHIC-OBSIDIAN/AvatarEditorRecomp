@@ -13,16 +13,16 @@ This project doesn't include the Avatar Editor or assets. You must provide a cop
 ## Features
 
 **Search**  
-Press `Ctrl+F` to search avatar item catalogs and styles.
+Press Y, or `F`, in an item list to search it. A controller spells with the D-pad.
 
 **Native rendering**  
 Renders through a native D3D12 renderer.
 
 **Input**  
-XInput controller and keyboard support.
+XInput controller, keyboard and mouse. The button hints follow whichever was used last, with pictures from `make_art.py --glyphs` and `--keys`.
 
 **Menu artwork**  
-The menus take their pictures from `menuart.pack` beside the exe, drawn by `tools/menuart/make_art.py` from a background picture and a folder of controller buttons of your choice. Without the pack they keep their original look.
+The menus take their pictures from `menuart.pack` beside the exe, drawn by `tools/menuart/make_art.py` from a background picture and a folder of controller buttons of your choice. `--music` puts a track of yours in place of the menu music. Without the pack the menus keep their original look.
 
 **Closet only**  
 Change My Style offers the items in your closet and leaves the console's own clothes out. Tiles with nothing to show are hidden.

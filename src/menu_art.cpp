@@ -4,11 +4,14 @@
 //
 // menuart.pack (tools/menuart/make_art.py): "AEART1\n\0", a big-endian u32 entry count, then per entry a u32 name
 // length, the name ("MEDIA/background.jpg"), a u32 size and the file. "colours.txt" lists layout colours to swap, one
-// "AARRGGBB AARRGGBB" pair a line.
+// "AARRGGBB AARRGGBB" pair a line; "layout.txt" lists numbers to swap in a layout's
+// tables, "file.xur FLOT old new" or "file.xur VECT x y z x y z" a line; "music.wav" (16-bit PCM) plays in place of the menu music.
 
 #include "menu_art.h"
 
 #include <algorithm>
+#include <bit>
+#include <cmath>
 #include <cstdint>
 #include <cstdlib>
 #include <cstring>
@@ -16,6 +19,7 @@
 #include <iterator>
 #include <map>
 #include <mutex>
+#include <span>
 #include <sstream>
 #include <string>
 #include <vector>
@@ -55,6 +59,11 @@ std::string Lower(std::string s) {
 struct Pack {
   std::map<std::string, Bytes> files;      // by lower-case name
   std::map<uint32_t, uint32_t> colours;    // ARGB to ARGB
+  struct Number {
+    std::string file, table;
+    std::vector<float> from, to;
+  };
+  std::vector<Number> layout;
 };
 
 const Pack& LoadedPack() {
@@ -90,24 +99,51 @@ const Pack& LoadedPack() {
         out.colours[uint32_t(std::strtoul(from.c_str(), nullptr, 16))] = uint32_t(std::strtoul(to.c_str(), nullptr, 16));
       }
     }
+    if (const auto it = out.files.find("layout.txt"); it != out.files.end()) {
+      std::istringstream text(std::string(it->second.begin(), it->second.end()));
+      for (std::string file, table; text >> file >> table;) {
+        const size_t n = table == "VECT" ? 3 : 1;
+        Pack::Number number{Lower(file), table, std::vector<float>(n), std::vector<float>(n)};
+        for (float& f : number.from) text >> f;
+        for (float& f : number.to) text >> f;
+        if (text) out.layout.push_back(std::move(number));
+      }
+    }
     REXLOG_INFO("[menuart] {} files from menuart.pack", out.files.size());
     return out;
   }();
   return pack;
 }
 
-// The ARGB table of a compiled layout (XUIB) with the pack's colours swapped in, in place.
-void RecolourLayout(Bytes& xur, const std::map<uint32_t, uint32_t>& colours) {
-  if (xur.size() < 0x40 || std::memcmp(xur.data(), "XUIB", 4) != 0) return;
+// A table of a compiled layout (XUIB), by its tag in the section list; empty when it has none.
+std::span<uint8_t> LayoutTable(Bytes& xur, const char* tag) {
+  if (xur.size() < 0x40 || std::memcmp(xur.data(), "XUIB", 4) != 0) return {};
   for (size_t at = 8, end = std::min<size_t>(xur.size(), 0x120); at + 12 <= end; ++at) {
-    if (std::memcmp(xur.data() + at, "COLR", 4) != 0) continue;
+    if (std::memcmp(xur.data() + at, tag, 4) != 0) continue;
     const uint32_t offset = Be32(xur.data() + at + 4), bytes = Be32(xur.data() + at + 8);
-    if (offset > xur.size() || bytes > xur.size() - offset) return;
-    for (uint32_t i = 0; i + 4 <= bytes; i += 4) {
-      const auto it = colours.find(Be32(xur.data() + offset + i));
-      if (it != colours.end()) PutBe32(xur.data() + offset + i, it->second);
+    if (offset > xur.size() || bytes > xur.size() - offset) return {};
+    return {xur.data() + offset, bytes};
+  }
+  return {};
+}
+
+void EditLayout(Bytes& xur, const std::string& name, const Pack& pack) {
+  const auto colours = LayoutTable(xur, "COLR");
+  for (size_t i = 0; i + 4 <= colours.size(); i += 4) {
+    const auto it = pack.colours.find(Be32(&colours[i]));
+    if (it != pack.colours.end()) PutBe32(&colours[i], it->second);
+  }
+  for (const Pack::Number& number : pack.layout) {
+    if (number.file != name) continue;
+    const auto table = LayoutTable(xur, number.table.c_str());
+    const size_t n = number.from.size();
+    for (size_t i = 0; i + n * 4 <= table.size(); i += n * 4) {
+      bool same = true;
+      for (size_t k = 0; k < n; ++k) {
+        same = same && std::fabs(std::bit_cast<float>(Be32(&table[i + k * 4])) - number.from[k]) < 0.01f;
+      }
+      for (size_t k = 0; same && k < n; ++k) PutBe32(&table[i + k * 4], std::bit_cast<uint32_t>(number.to[k]));
     }
-    return;
   }
 }
 
@@ -133,6 +169,11 @@ Bytes BuildPackage(const std::string& section, const uint8_t* package, size_t si
     std::string name;
     Bytes bytes;
   };
+  // With the pack's own music (menu_music.cpp) the title's tunes play as its silent clip, which keeps its timelines
+  // running.
+  const bool own_music = pack.files.count("music.wav") != 0;
+  std::vector<size_t> tunes;
+  size_t silence = SIZE_MAX;
   std::vector<Out> entries;
   size_t replaced = 0;
   for (size_t i = 0, at = kHeader; i < count; ++i) {
@@ -150,9 +191,17 @@ Bytes BuildPackage(const std::string& section, const uint8_t* package, size_t si
       ++replaced;
     } else {
       e.bytes.assign(package + data_start + offset, package + data_start + offset + bytes);
-      if (key.size() > 4 && key.compare(key.size() - 4, 4, ".xur") == 0) RecolourLayout(e.bytes, pack.colours);
+      if (key.size() > 4 && key.compare(key.size() - 4, 4, ".xur") == 0) EditLayout(e.bytes, key, pack);
+    }
+    if (key == "silence.xma") silence = entries.size();
+    if (own_music && key.size() > 4 && key.compare(key.size() - 4, 4, ".xma") == 0 &&
+        (key.rfind("avatars2_", 0) == 0 || key.rfind("avatar_steve_burke_", 0) == 0)) {
+      tunes.push_back(entries.size());
     }
     entries.push_back(std::move(e));
+  }
+  if (silence != SIZE_MAX) {
+    for (size_t tune : tunes) entries[tune].bytes = entries[silence].bytes;
   }
   const size_t added = ours.size();
   for (const auto& [name, bytes] : ours) entries.push_back({name, *bytes});
@@ -242,6 +291,12 @@ LRESULT CALLBACK CursorProc(HWND hwnd, UINT message, WPARAM wparam, LPARAM lpara
 }
 
 }  // namespace
+
+const std::vector<uint8_t>* PackFile(const std::string& name) {
+  const auto& files = LoadedPack().files;
+  const auto it = files.find(Lower(name));
+  return it == files.end() ? nullptr : &it->second;
+}
 
 void InstallCursor(rex::ui::Window* window) {
   auto* hwnd = window ? static_cast<HWND>(window->GetNativeWindowHandle()) : nullptr;

@@ -26,7 +26,9 @@
 #include <rex/ui/keybinds.h>
 #include <rex/ui/virtual_key.h>
 
+#include "catalog_search.h"
 #include "input_hooks.h"
+#include "menu_nav.h"
 
 namespace {
 
@@ -36,6 +38,7 @@ using rex::ui::VirtualKey;
 constexpr uint16_t kKeystrokeKeyDown = 0x0001;
 constexpr uint16_t kKeystrokeKeyUp = 0x0002;
 constexpr uint16_t kKeystrokeRepeat = 0x0004;
+constexpr uint32_t kErrorEmpty = 0x10D2;  // no keystroke waiting
 
 struct PadBind {
   uint16_t pad_vk;         // kXInputPad* value served to the guest
@@ -134,6 +137,7 @@ std::string QueryBind(const char* name) {
 namespace ae_input {
 
 void OnHostKey(VirtualKey key, bool down, bool shift, bool ctrl, bool alt) {
+  if (down) ae::menu_nav::NoteDevice(ae::menu_nav::Device::kKeyboard);
   std::lock_guard<std::mutex> lock(g_mutex);
   if (down) {
     for (const PadBind& bind : kPadBinds) {
@@ -157,6 +161,12 @@ void OnHostKey(VirtualKey key, bool down, bool shift, bool ctrl, bool alt) {
       }
     }
   }
+}
+
+void PressPad(uint16_t pad_vk) {
+  std::lock_guard<std::mutex> lock(g_mutex);
+  g_queue.push_back({pad_vk, kKeystrokeKeyDown});
+  g_queue.push_back({pad_vk, kKeystrokeKeyUp});
 }
 
 }  // namespace ae_input
@@ -185,14 +195,14 @@ bool NextStroke(QueuedStroke* out) {
 
 // The runtime's own export, reachable by name through the DLL's export table
 // even though this exe defines the same symbol for generated code.
+PPCFunc* OriginalExport(const char* name) {
+  HMODULE runtime = GetModuleHandleW(L"rexruntimerd.dll");
+  if (!runtime) runtime = GetModuleHandleW(L"rexruntime.dll");
+  return runtime ? reinterpret_cast<PPCFunc*>(GetProcAddress(runtime, name)) : nullptr;
+}
+
 PPCFunc* OriginalGetKeystrokeEx() {
-  static PPCFunc* original = []() -> PPCFunc* {
-    HMODULE runtime = GetModuleHandleW(L"rexruntimerd.dll");
-    if (!runtime) runtime = GetModuleHandleW(L"rexruntime.dll");
-    if (!runtime) return nullptr;
-    return reinterpret_cast<PPCFunc*>(
-        GetProcAddress(runtime, "__imp__XamInputGetKeystrokeEx"));
-  }();
+  static PPCFunc* original = OriginalExport("__imp__XamInputGetKeystrokeEx");
   return original;
 }
 
@@ -207,6 +217,10 @@ REX_HOOK_RAW(__imp__XamInputGetKeystrokeEx) {
   if (PPCFunc* original = OriginalGetKeystrokeEx()) {
     original(ctx, base);
     if (ctx.r3.u32 == 0) {
+      const auto* got = rex::system::kernel_state()->memory()->TranslateVirtual<const uint8_t*>(keystroke_ptr);
+      const uint16_t pad_vk = uint16_t(got[0] << 8 | got[1]), how = uint16_t(got[4] << 8 | got[5]);
+      if (how & kKeystrokeKeyDown) ae::menu_nav::NoteDevice(ae::menu_nav::Device::kController);
+      if (ae_search::Get().TakePad(pad_vk, (how & kKeystrokeKeyDown) != 0)) ctx.r3.u64 = kErrorEmpty;
       return;
     }
   }
@@ -216,6 +230,7 @@ REX_HOOK_RAW(__imp__XamInputGetKeystrokeEx) {
 
   QueuedStroke stroke;
   if (!NextStroke(&stroke)) return;
+  if (ae_search::Get().TakePad(stroke.pad_vk, (stroke.flags & kKeystrokeKeyDown) != 0)) return;
 
   auto* memory = rex::system::kernel_state()->memory();
   uint8_t* ks = memory->TranslateVirtual<uint8_t*>(keystroke_ptr);
@@ -234,4 +249,19 @@ REX_HOOK_RAW(__imp__XamInputGetKeystrokeEx) {
     }
   }
   ctx.r3.u64 = 0;  // X_ERROR_SUCCESS
+}
+
+// XamInputGetState(user, flags, state): the dragging mouse holds the triggers that turn the avatar.
+REX_HOOK_RAW(__imp__XamInputGetState) {
+  const uint32_t user = ctx.r3.u32, state_ptr = ctx.r5.u32;
+  static PPCFunc* original = OriginalExport("__imp__XamInputGetState");
+  if (!original) {
+    ctx.r3.u64 = 1167;  // X_ERROR_DEVICE_NOT_CONNECTED
+    return;
+  }
+  original(ctx, base);
+  if (ctx.r3.u32 != 0 || !state_ptr || (user & 0xFF) != 0) return;
+  // packet number, buttons, then the two trigger bytes
+  auto* state = rex::system::kernel_state()->memory()->TranslateVirtual<uint8_t*>(state_ptr);
+  ae::menu_nav::TurnTriggers(state[6], state[7]);
 }

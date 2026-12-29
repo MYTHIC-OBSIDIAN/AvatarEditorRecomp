@@ -31,6 +31,9 @@ set(AVATAREDITOR_SOURCES
     src/xui_hooks.cpp
     src/search_state.cpp
     src/menu_art.cpp
+    src/menu_music.cpp
+    src/menu_nav.cpp
+    src/xui_element.cpp
     src/input_hooks.cpp
     src/catalog_search.cpp
     src/notify_hooks.cpp
@@ -123,6 +126,7 @@ endif()
 
 # No GPU plugin: the native renderer owns the window (see ae_app.h).
 rexglue_setup_target(avatareditor)
+set_target_properties(avatareditor PROPERTIES OUTPUT_NAME haloavatareditor)
 
 # The config is read from the executable root.
 if(NOT EXISTS "${CMAKE_BINARY_DIR}/avatareditor.toml")

@@ -35,6 +35,8 @@
 #include "gpu/gpu_overlay.h"
 #include "input_hooks.h"
 #include "menu_art.h"
+#include "menu_music.h"
+#include "menu_nav.h"
 
 #if REX_PLATFORM_WIN32
 #include <rex/audio/xaudio2/xaudio2_audio_system.h>
@@ -99,6 +101,19 @@ class AvatareditorApp : public rex::ReXApp {
     // harmless reapply.
     if (std::filesystem::exists(paths.config_path)) {
       rex::cvar::LoadConfig(paths.config_path);
+    }
+    // Keys that match the hints the menus show. A key set in the toml still wins.
+    static constexpr const char* kKeys[][2] = {
+        {"keybind_a", "Return,Space"},      {"keybind_b", "Escape,Backspace"},  {"keybind_x", "X"},
+        {"keybind_y", "F"},                 {"keybind_dpad_up", "Up"},          {"keybind_dpad_down", "Down"},
+        {"keybind_dpad_left", "Left"},      {"keybind_dpad_right", "Right"},    {"keybind_left_trigger", "Comma,Q"},
+        {"keybind_right_trigger", "Period,E"}, {"keybind_left_shoulder", "PageUp,1"},
+        {"keybind_right_shoulder", "PageDown,3"}, {"keybind_start", ""},        {"keybind_lstick_press", ""},
+        {"keybind_rstick_up", ""},          {"keybind_rstick_down", ""},        {"keybind_rstick_left", ""},
+        {"keybind_rstick_right", ""},
+    };
+    for (const auto& [name, keys] : kKeys) {
+      if (rex::cvar::GetFlagSource(name) == rex::cvar::Source::kDefault) rex::cvar::SetFlagByName(name, keys);
     }
     // A toml that names the log file gets one fresh log per launch, no rotation history.
     const std::string log = REXCVAR_GET(log_file);
@@ -165,6 +180,7 @@ class AvatareditorApp : public rex::ReXApp {
     key_feed_.window = window();
     window()->AddInputListener(&key_feed_, 0);
     ae_search::Get().Attach(window());
+    mouse_feed_.Attach(window());
     // Each present asks the UI thread for the next overlay frame; one request is queued at a time.
     ae::gpu::SetOverlayFrameCallback([this] {
       if (overlay_queued_.exchange(true)) return;
@@ -178,6 +194,7 @@ class AvatareditorApp : public rex::ReXApp {
     // The device comes up here, before any guest thread exists, so the first Swap already has a swap chain.
     ae::gpu::Initialize(window());
     ae::menu_art::InstallCursor(window());
+    ae::menu_music::Start();
     return true;
   }
 
@@ -277,6 +294,7 @@ class AvatareditorApp : public rex::ReXApp {
     }
   };
   KeyFeed key_feed_;
+  ae::menu_nav::MouseFeed mouse_feed_;
 
   // The image dump for the shader pack build
   // (tools/shaderpack): write the mapped, decrypted image and quit before any guest code runs.

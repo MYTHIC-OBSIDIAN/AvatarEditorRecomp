@@ -50,24 +50,36 @@ SKIN = _face('<path d="M34 24H66V27H34Z M38 31H62V34H38Z" fill="{K}" opacity=".6
 BEARD = _face('<circle cx="39" cy="38" r="4.5" fill="{K}"/><circle cx="61" cy="38" r="4.5" fill="{K}"/>', '{M}') + '<path d="M24 44Q34 58 42 54Q50 48 58 54Q66 58 76 44V58Q74 84 50 92Q26 84 24 58Z" fill="{F}"/><path d="M40 63Q50 60 60 63Q56 70 50 70T40 63Z" fill="{K}"/>'
 SHAPE = '<path d="M30 34Q30 12 50 12T70 34V52Q70 72 50 82Q30 72 30 52Z" fill="none" stroke="{F}" stroke-width="6"/><path d="M4 48L16 36V60Z M96 48L84 36V60Z" fill="{O}"/><path d="M50 26V68M38 46H62" stroke="{M}" stroke-width="3" stroke-dasharray="5 4"/>'
 def body(dress): return person(42, 34, 1.0, '{F}', dress) + '<path d="M84 8L95 24H88V76H95L84 92L73 76H80V24H73Z" fill="{O}"/>'
-HAT = '<path d="M14 58Q12 16 50 14T84 56Q48 44 14 58Z" fill="{F}"/><path d="M14 62Q50 46 84 60Q100 70 96 80Q60 62 14 72Z" fill="{M}"/><circle cx="50" cy="13" r="4" fill="{M}"/><path d="M50 16Q38 30 38 48M50 16Q62 30 63 49" stroke="{K}" stroke-width="2.5" fill="none" opacity=".6"/>'
-HAT_F = '<path d="M20 52Q20 18 50 18T80 52Z" fill="{F}"/><path d="M4 62Q4 52 22 52H78Q96 52 96 62Q96 72 50 72T4 62Z" fill="{M}"/><path d="M20 44H80V52H20Z" fill="{O}"/>'
 SHOE = '<path d="M8 22H44L52 40Q60 52 80 54Q96 58 96 72H8Z" fill="{F}"/><path d="M6 75H98V80Q98 86 90 86H12Q6 86 6 80Z" fill="{M}"/><path d="M44 34L56 28M48 42L60 35M55 49L66 42" stroke="{K}" stroke-width="4"/><path d="M8 22H20V72H8Z" fill="{M}" opacity=".6"/>'
 GLASSES = '<path d="M4 34H44V52Q42 70 26 70T6 52Z M56 34H96L94 52Q92 70 74 70T56 52Z" fill="{F}"/><path d="M44 38Q50 34 56 38V44Q50 40 44 44Z" fill="{F}"/><path d="M12 40H36L18 58Q12 52 12 40Z M64 40H88L70 58Q64 52 64 40Z" fill="{M}"/><path d="M2 26H12V34H2Z M88 26H98V34H88Z" fill="{M}"/>'
 WATCH = '<path d="M34 4H66L70 24H30Z M30 76H70L66 96H34Z" fill="{M}"/><circle cx="50" cy="50" r="32" fill="{F}"/><circle cx="50" cy="50" r="23" fill="{K}"/><path d="M50 34V51L62 58" stroke="{F}" stroke-width="5" fill="none"/><path d="M82 44H89V56H82Z" fill="{O}"/>'
-ACCESS = scale(GLASSES, .78, 0, -8) + scale(WATCH, .55, 46, 44)
 RING = '<circle cx="50" cy="62" r="27" fill="none" stroke="{F}" stroke-width="10"/><path d="M34 10H66L76 24L50 46L24 24Z" fill="{M}"/><path d="M34 10L50 46L66 10Z" fill="{F}"/><path d="M24 24H76" stroke="{K}" stroke-width="2.5"/>'
 EARRING = '<path d="M42 4H58V22H42Z" fill="{M}"/><circle cx="50" cy="8" r="6" fill="{F}"/><circle cx="50" cy="58" r="30" fill="none" stroke="{F}" stroke-width="9"/><circle cx="50" cy="88" r="8" fill="{O}"/>'
 GLOVE = '<path d="M24 92V56L8 40Q6 32 14 32L28 44V14Q34 8 38 14V38H42V8Q48 2 54 8V38H58V12Q64 6 69 12V42H72V24Q78 18 83 24V60Q82 74 74 92Z" fill="{F}"/><path d="M24 80H78L74 94H24Z" fill="{M}"/><path d="M36 52H72V57H36Z" fill="{K}" opacity=".5"/>'
 GLOVE_F = GLOVE.replace('<path d="M36 52H72V57H36Z" fill="{K}" opacity=".5"/>', '<path d="M30 48H80V53H30Z M29 60H80V65H29Z" fill="{K}" opacity=".5"/>')
-GUITAR = '<g transform="rotate(42 50 50)"><path d="M46 -6H54V50H46Z" fill="{M}"/><path d="M42 -14H58V2H42Z" fill="{F}"/><path d="M32 50Q32 42 40 44Q50 50 60 44Q68 42 68 50Q66 58 72 68Q80 96 50 98Q20 96 28 68Q34 58 32 50Z" fill="{F}"/><circle cx="50" cy="66" r="8" fill="{K}"/><path d="M40 82H60V87H40Z" fill="{K}"/><path d="M47 50H53V84H47Z" fill="{M}"/></g>'
-COSTUME = '<path d="M34 10L16 20L12 90H88L84 20L66 10L50 34Z" fill="{F}"/><path d="M34 10L50 34L66 10L58 8H42Z" fill="{M}"/><path d="M50 34L40 20L32 34L46 74H54L68 34L60 20Z" fill="{K}" opacity=".55"/><path d="M50 32L43 27V38Z M50 32L57 27V38Z" fill="{O}"/>'
-COSTUME_F = '<path d="M36 6H42Q50 22 58 6H64V34L92 92H8L36 34Z" fill="{F}"/><path d="M36 32H64V39H36Z" fill="{O}"/><path d="M50 42V90M40 44L28 90M60 44L72 90" stroke="{K}" stroke-width="3" opacity=".55"/>'
 HANGER = '<path d="M50 30V24Q60 20 56 12Q50 6 44 13" fill="none" stroke="{F}" stroke-width="5"/>'
 def outfit(shirt): return scale(shirt, .62, 0, 2) + '<path d="M70 18H88V8L100 24L88 40V30H70Z M100 62H82V52L70 68L82 84V74H100Z" fill="{O}"/>' + scale(TROUSERS, .36, 13, 60)
 BIN = '<path d="M20 30H80L74 94H26Z" fill="{F}"/><path d="M14 18H38V10H62V18H86V26H14Z" fill="{M}"/><path d="M38 40V84M50 40V84M62 40V84" stroke="{K}" stroke-width="5"/>'
 LOCK = '<path d="M20 44H80V92H20Z" fill="{F}"/><path d="M30 44V30Q30 8 50 8T70 30V44H60V30Q60 18 50 18T40 30V44Z" fill="{M}"/><path d="M45 60H55V78H45Z" fill="{K}"/>'
 AWARD_LOCKED = scale(TROPHY, .86, 0, 0) + scale(LOCK, .46, 54, 50)
+# a straight blade with a lit edge, on the diagonal
+BLADE = ('<g transform="rotate(45 50 50)"><path d="M50 -16L62 4V56H38V4Z" fill="{F}"/><path d="M50 -16L62 4V56H50Z" fill="{M}"/><path d="M48.5 2H51.5V56H48.5Z" fill="{K}"/>'
+         '<path d="M22 54L32 60H68L78 54V64L66 72H34L22 64Z" fill="{F}"/><path d="M43 72H57V100H43Z" fill="{M}"/><path d="M43 78H57V81H43Z M43 86H57V89H43Z M43 94H57V97H43Z" fill="{K}"/>'
+         '<path d="M50 58L55 63L50 68L45 63Z" fill="{O}"/><path d="M41 100H59L55 110H45Z" fill="{F}"/></g>')
+# a data chip: contacts round a cut-cornered body, a core and its traces
+_PINS = ''.join(f'M{x} 4H{x + 7}V18H{x}Z M{x} 82H{x + 7}V96H{x}Z M4 {x}V{x + 7}H18V{x}Z M82 {x}V{x + 7}H96V{x}Z ' for x in (28, 46.5, 65))
+CHIP = (f'<path d="{_PINS}" fill="{{M}}"/><path d="M28 14H86V72L72 86H14V28Z" fill="{{F}}"/><path d="M33 22H78V68L68 78H22V33Z" fill="none" stroke="{{K}}" stroke-width="2.5" opacity=".6"/>'
+        '<path d="M50 32L66 41V59L50 68L34 59V41Z" fill="{K}"/><path d="M50 39L60 44.5V55.5L50 61L40 55.5V44.5Z" fill="{M}"/><circle cx="50" cy="50" r="4.5" fill="{F}"/>'
+        '<path d="M66 50H78M22 50H34M50 68V78M50 22V32" stroke="{K}" stroke-width="3"/><path d="M26 66H32V72H26Z" fill="{O}"/>')
+# a flight helmet: smooth shell, one wrap-round visor, ear pods and a breathing mask
+FLIGHT_HELMET = ('<path d="M12 52Q10 6 50 6T88 52V62Q88 74 78 80L70 84H30L22 80Q12 74 12 62Z" fill="{F}"/><path d="M45 6.5H55V26H45Z" fill="{M}"/>'
+                 '<path d="M20 44Q20 28 50 28T80 44Q82 62 66 64Q58 64 54 58H46Q42 64 34 64Q18 62 20 44Z" fill="{K}"/><path d="M26 44Q27 33 50 33T74 44Q50 38 26 44Z" fill="{M}"/>'
+                 '<path d="M4 44H14V68H4Q1 56 4 44Z M96 44H86V68H96Q99 56 96 44Z" fill="{M}"/><path d="M36 68L42 63H58L64 68L60 94H40Z" fill="{M}"/><path d="M44 74H56V77H44Z M45 81H55V84H45Z" fill="{K}"/><circle cx="82" cy="24" r="4" fill="{O}"/>')
+# a squadron patch: three swept feathers a side about a star, over chevrons
+_WING = '<path d="M43 42L8 26Q10 38 22 43L43 50Z M43 53L16 45Q20 56 30 58L43 60Z M43 63L25 60Q30 69 43 69Z"/>'
+PATCH = ('<path d="M50 2L92 20V62L50 98L8 62V20Z" fill="{M}"/><path d="M50 8L86.500 23.500V59.500L50 91L13.500 59.500V23.500Z" fill="{K}"/>'
+         f'<g fill="{{F}}">{_WING}<g transform="translate(100 0) scale(-1 1)">{_WING}</g></g>'
+         '<path d="M50 20L55 35L71 35L58 44L63 59L50 50L37 59L42 44L29 35L45 35Z" fill="{O}" stroke="{K}" stroke-width="2"/><path d="M36 68L50 78L64 68V74L50 84L36 74Z" fill="{F}"/>')
 CHECK = '<path d="M8 54L24 38L42 56L78 14L94 28L44 86Z" fill="{F}"/>'
 CROSS = '<path d="M22 8L50 36L78 8L92 22L64 50L92 78L78 92L50 64L22 92L8 78L36 50L8 22Z" fill="{F}"/>'
 CHEV_R = '<path d="M26 8H50L84 50L50 92H26L60 50Z" fill="{F}"/>'
@@ -105,14 +117,14 @@ TILES = {
     'colour_eye_shadow': CLOSED_EYE, 'colour_mouth': swatches(MOUTH, ('#e59aa0', '#d05560', '#a01f33', '#5f1a2a')),
     'colour_facial': BLUSH, 'colour_facial_hair_male': swatches(BEARD, ('#e2bd6a', '#a8461e', '#4b2d1c', '#1c1716')),
     'colour_palette_skin': PALETTE_SKIN,
-    'tops': SHIRT, 'tops_female': SHIRT_F, 'hat': HAT, 'hat_female': HAT_F, 'bottoms': TROUSERS,
-    'bottoms_female': TROUSERS_F, 'access': ACCESS, 'malecostume': COSTUME, 'femalecostume': COSTUME_F,
-    'shoes': SHOE, 'carry': GUITAR, 'loadoutfit': outfit(SHIRT), 'loadoutfit_female': outfit(SHIRT_F),
+    'tops': SHIRT, 'tops_female': SHIRT_F, 'hat': FLIGHT_HELMET, 'hat_female': FLIGHT_HELMET, 'bottoms': TROUSERS,
+    'bottoms_female': TROUSERS_F, 'access': CHIP, 'malecostume': PATCH, 'femalecostume': PATCH,
+    'shoes': SHOE, 'carry': BLADE, 'loadoutfit': outfit(SHIRT), 'loadoutfit_female': outfit(SHIRT_F),
     'glasses': GLASSES, 'earring': EARRING, 'watch': WATCH, 'ring': RING, 'gloves': GLOVE, 'gloves_female': GLOVE_F,
 }
 # square "wear nothing here" tiles
 REMOVE = {
     'remove_eyeshadow': CLOSED_EYE, 'remove_earring': EARRING, 'remove_facial_hair': BEARD, 'remove_facial': FRECKLES,
-    'remove_facial_male': SKIN, 'remove_glasses': GLASSES, 'remove_gloves': GLOVE, 'remove_hat': HAT,
-    'remove_hat_female': HAT_F, 'remove_ring': RING, 'remove_watch': WATCH, 'remove_carry': GUITAR,
+    'remove_facial_male': SKIN, 'remove_glasses': GLASSES, 'remove_gloves': GLOVE, 'remove_hat': FLIGHT_HELMET,
+    'remove_hat_female': FLIGHT_HELMET, 'remove_ring': RING, 'remove_watch': WATCH, 'remove_carry': BLADE,
 }

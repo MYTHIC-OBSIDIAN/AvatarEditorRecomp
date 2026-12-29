@@ -1,4 +1,4 @@
-// catalog_search.cpp: the Ctrl+F item finder's input side. See the header.
+// catalog_search.cpp: the item finder's input side. See the header.
 #include "catalog_search.h"
 
 #include <atomic>
@@ -9,7 +9,9 @@
 #include "kernel/xam/marketplace.h"
 #include <rex/logging.h>
 #include <rex/ui/virtual_key.h>
+#include <rex/ui/windowed_app_context.h>
 
+#include "menu_nav.h"
 #include "search_state.h"
 
 namespace ae_search {
@@ -77,7 +79,8 @@ void Controller::Push() {
   std::vector<const char*> line_ptrs;
   line_ptrs.reserve(lines.size());
   for (const auto& s : lines) line_ptrs.push_back(s.c_str());
-  SetSearchOverlay(open_, query_.c_str(), line_ptrs.data(), int(line_ptrs.size()));
+  const std::string shown = letter_ ? query_ + "[" + letter_ + "]" : query_;
+  SetSearchOverlay(open_, open_ ? shown.c_str() : query_.c_str(), line_ptrs.data(), int(line_ptrs.size()));
 }
 
 void Controller::Toggle() {
@@ -93,6 +96,7 @@ void Controller::Toggle() {
     games_list_ = page == StorePage::kGamesList;
   }
   open_ = !open_;
+  letter_ = 0;
   // The title tick clears an applied filter when the user leaves the page it
   // was applied in; pick that up here.
   const bool live =
@@ -144,15 +148,68 @@ void Controller::Apply(bool clear) {
   Push();
 }
 
-void Controller::OnKeyDown(rex::ui::KeyEvent& e) {
+bool Controller::TakePad(uint16_t pad_vk, bool down) {
   using rex::ui::VirtualKey;
+  if (!window_) return false;
+  const bool opens = pad_vk == uint16_t(VirtualKey::kXInputPadY) && rex::kernel::xam::GetAvatarCatalogSearchScope() >= 0;
+  if (!open_ && !opens) return false;
+  if (down) window_->app_context().CallInUIThread([this, pad_vk] { Spell(pad_vk); });
+  return true;
+}
+
+// UI thread. The box itself, and spelling with a pad while it is open.
+void Controller::Spell(uint16_t pad_vk) {
+  using rex::ui::VirtualKey;
+  static constexpr char kLetters[] = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789 -'";
+  constexpr int kCount = int(sizeof(kLetters)) - 1;
   if (!open_) {
-    if (e.is_ctrl_pressed() && e.virtual_key() == VirtualKey::kF) {
-      Toggle();
-      e.set_handled(true);
-    }
+    Toggle();
+    if (open_ && ae::menu_nav::CurrentDevice() == ae::menu_nav::Device::kController) letter_ = 'A';
+    Push();
     return;
   }
+  int at = 0;
+  for (int i = 0; i < kCount; ++i) {
+    if (kLetters[i] == letter_) at = i;
+  }
+  switch (VirtualKey(pad_vk)) {
+    case VirtualKey::kXInputPadDpadUp:
+    case VirtualKey::kXInputPadLThumbUp:
+      letter_ = kLetters[letter_ ? (at + kCount - 1) % kCount : 0];
+      break;
+    case VirtualKey::kXInputPadDpadDown:
+    case VirtualKey::kXInputPadLThumbDown:
+      letter_ = kLetters[letter_ ? (at + 1) % kCount : 0];
+      break;
+    case VirtualKey::kXInputPadDpadRight:
+    case VirtualKey::kXInputPadLThumbRight:
+      if (letter_ && query_.size() < kMaxQuery) query_.push_back(letter_);
+      break;
+    case VirtualKey::kXInputPadDpadLeft:
+    case VirtualKey::kXInputPadLThumbLeft:
+      if (!query_.empty()) query_.pop_back();
+      break;
+    case VirtualKey::kXInputPadA:
+      // The letter being chosen counts, so a word ends without an extra press.
+      if (letter_ && query_.size() < kMaxQuery) query_.push_back(letter_);
+      letter_ = 0;
+      Apply(false);
+      return;
+    case VirtualKey::kXInputPadB:
+    case VirtualKey::kXInputPadY:
+      letter_ = 0;
+      Apply(true);
+      return;
+    default:
+      return;
+  }
+  Push();
+}
+
+void Controller::OnKeyDown(rex::ui::KeyEvent& e) {
+  using rex::ui::VirtualKey;
+  if (!open_) return;
+  letter_ = 0;
   switch (e.virtual_key()) {
     case VirtualKey::kReturn:
       Apply(false);
@@ -164,12 +221,6 @@ void Controller::OnKeyDown(rex::ui::KeyEvent& e) {
       if (!query_.empty()) {
         query_.pop_back();
         Push();
-      }
-      break;
-    case VirtualKey::kF:
-      // Ctrl+F while typing cancels the box and keeps a live filter.
-      if (e.is_ctrl_pressed()) {
-        Toggle();
       }
       break;
     default:

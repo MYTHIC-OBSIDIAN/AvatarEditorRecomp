@@ -1,11 +1,13 @@
 #!/usr/bin/env python3
 """Draws the menus' artwork and packs it into menuart.pack (read by src/menu_art.cpp).
 
-  make_art.py OUT.pack --background PICTURE [--glyphs FOLDER] [--sheet SHEET.png]
+  make_art.py OUT.pack --background PICTURE [--glyphs FOLDER] [--keys FOLDER] [--music FILE]
+              [--sheet SHEET.png]
 
-Needs rsvg-convert and Pillow. PICTURE is what stands behind the avatar; FOLDER holds button_A.png and friends, the
-controller buttons shown in the legends (the originals stay where a file is missing)."""
-import argparse, io, os, random, struct, subprocess
+Needs rsvg-convert, Pillow, and ffmpeg for --music. PICTURE is what stands behind the avatar. --glyphs holds
+button_A.png and friends, the controller buttons shown in the hints (the originals stay where a file is missing); --keys
+holds Key_Enter.png, Mouse_left_click.png and friends for the keyboard and mouse. --music plays in place of the menu music."""
+import argparse, io, os, random, struct, subprocess, tempfile
 from concurrent.futures import ThreadPoolExecutor
 from PIL import Image, ImageDraw
 import icons
@@ -53,9 +55,12 @@ def stars(x0, y0, x1, y1, n, seed):
     r = random.Random(seed)
     return ''.join(f'<circle cx="{r.uniform(x0, x1):.1f}" cy="{r.uniform(y0, y1):.1f}" r="{r.choice((.4, .5, .6, .9))}" fill="#cfe2ff" opacity="{r.uniform(.25, .8):.2f}"/>' for _ in range(n))
 
-def tint(icon, state):
-    f, m, k, o = {'sel': (WHITE, '#a8cdf5', '#143056', ORANGE_HI), 'un': ('#b7c4d8', '#6c7f9f', '#0f1a2e', ORANGE),
+def palette(state):
+    return {'sel': (WHITE, '#a8cdf5', '#143056', ORANGE_HI), 'un': ('#b7c4d8', '#6c7f9f', '#0f1a2e', ORANGE),
                   'dis': ('#55637a', '#3a465b', '#101828', '#5a3a30')}[state]
+
+def tint(icon, state):
+    f, m, k, o = palette(state)
     return icon.replace('{F}', f).replace('{M}', m).replace('{K}', k).replace('{O}', o)
 
 def icon_at(icon, x, y, size, state):
@@ -249,6 +254,12 @@ COLOURS = {
     'ff808096': 'ffb4c4dc', 'ff606060': 'ff1d3050', 'ff787878': 'ff9fb0cb',        # quiet text, now on a dark ground
 }
 
+# Captions wrap inside the tile's plate: the text box narrower and still centred on the tile, and so its pivot.
+LAYOUT = '''EditorSkin.xur FLOT 151.667 126
+EditorSkin.xur VECT 9.1667 165 0 22 165 0
+EditorSkin.xur VECT 77.5 -43.6333 0 64.6667 -43.6333 0
+'''
+
 def glyph(im, w, h, content):
     """im's drawn part (its soft shadow left out of the measure) scaled so it fills the box content = (x0, y0, x1, y1)."""
     im = im.convert('RGBA')
@@ -285,12 +296,39 @@ def glyphs(folder):
         files['MEDIA/legend_DPad.png'] = glyph(both, 70, 70, (9, 9, 61, 61))
     return files
 
+def keys(folder):
+    files = {}
+    def find(name):
+        for root, _, names in sorted(os.walk(folder)):
+            if 'Outlined' in root and name in names: return Image.open(os.path.join(root, name)).convert('RGBA')
+    blank = png(Image.new('RGBA', (32, 32)))
+    for out, name in {'Key_Enter': 'Key_Enter', 'Key_Esc': 'Key_Esc', 'Key_X': 'Key_X', 'Key_F': 'Key_F', 'Mouse_Left': 'Mouse_left_click',
+                      'Mouse_Right': 'Mouse_right_click', 'Key_Comma': 'Key_Comma', 'Key_Period': 'Key_Full_stop', 'Key_PgUp': 'Key_PgUp',
+                      'Key_PgDn': 'Key_PgDn', 'Mouse_Drag': 'Mouse_drag'}.items():
+        im = find(name + '.png')
+        if not im: continue
+        # the hint row's pictures are 32 square, the ones on the turning bar 65x75
+        files[f'controlp/{out}.png'] = glyph(im, 32, 32, (0, 1, 32, 31))
+        files[f'MEDIA/{out}.png'] = glyph(im, 65, 75, (3, 10, 62, 65))
+    files['controlp/Blank.png'] = blank; files['MEDIA/Blank.png'] = png(Image.new('RGBA', (65, 75)))
+    return files
+
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument('out'); ap.add_argument('--background', required=True); ap.add_argument('--glyphs'); ap.add_argument('--sheet')
+    ap.add_argument('out'); ap.add_argument('--background', required=True); ap.add_argument('--glyphs'); ap.add_argument('--sheet'); ap.add_argument('--keys'); ap.add_argument('--music')
     o = ap.parse_args()
     G['background'] = Image.open(o.background)
     files = glyphs(o.glyphs) if o.glyphs else {}
+    if o.keys: files.update(keys(o.keys))
+    if o.music:
+        # level with the title's own tunes: many ambient tracks are mastered far quieter
+        probe = subprocess.run(['ffmpeg', '-nostdin', '-i', o.music, '-af', 'volumedetect', '-f', 'null', '-'], stderr=subprocess.PIPE, text=True).stderr
+        peak = float(probe.split('max_volume:')[1].split()[0])
+        with tempfile.TemporaryDirectory() as tmp:
+            wav = os.path.join(tmp, 'music.wav')       # a pipe would leave the sizes out of the header
+            subprocess.run(['ffmpeg', '-nostdin', '-loglevel', 'error', '-i', o.music, '-af', f'volume={-9 - peak}dB', '-ac', '2', '-ar', '48000',
+                            '-c:a', 'pcm_s16le', '-map_metadata', '-1', '-fflags', '+bitexact', wav], check=True)
+            files['music.wav'] = open(wav, 'rb').read()
     b = io.BytesIO(); background_crop(*G.get('size', (1280, 720))).save(b, 'JPEG', quality=95); files['MEDIA/background.jpg'] = files['controlp/aura_background.jpg'] = b.getvalue()
     # the lights and the white floor that lay over the green one
     for n, size in (('aura_floor', (8, 720)), ('aura_highlight', (1282, 414)), ('aura_lowlight', (1288, 408))): files[f'controlp/{n}.png'] = png(Image.new('RGBA', size))
@@ -298,6 +336,7 @@ def main():
     with ThreadPoolExecutor(os.cpu_count()) as pool:
         for name, data in zip(jobs, pool.map(lambda j: j[0](*j[1], **j[2]), jobs.values())): files[name] = data
     files['colours.txt'] = ''.join(f'{k} {v}\n' for k, v in COLOURS.items()).encode()
+    files['layout.txt'] = LAYOUT.encode()
     with open(o.out, 'wb') as f:
         f.write(b'AEART1\n\0' + struct.pack('>I', len(files)))
         for name, data in sorted(files.items()):

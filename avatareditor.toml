@@ -5,8 +5,9 @@ avatar_closet_dir = "closet" #Relative to game_data_root
 
 user_name = "User" #15 chars max
 
-fullscreen = false
-mnk_mode = true      # keyboard controls
+fullscreen = true    # borderless; F11 switches to a window
+music_volume = 100   # 0-100
+mnk_mode = true      # keyboard and mouse controls
 mnk_mouse = false
 
 avatar_eye_whites = false

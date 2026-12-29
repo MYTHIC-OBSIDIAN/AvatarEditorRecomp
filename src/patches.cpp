@@ -3,6 +3,7 @@
 #include <atomic>
 #include <cstdint>
 #include <cstring>
+#include <iterator>
 #include <map>
 #include <mutex>
 #include <string>
@@ -58,7 +59,8 @@ void MktGuestWriteU32(uint32_t addr, uint32_t value) {
 
 // The main menu: creator, closet, store, save and exit, awards, photo booth, start over, and an empty eighth slot.
 constexpr uint32_t kMainMenuVtable = 0x9201037Cu;
-constexpr int32_t kMenuStoreIndex = 2;
+// The slots shown, in order: awards takes save and exit's place in the first row and the other way about.
+constexpr int32_t kMenuSlots[] = {0, 1, 4, 3, 5, 6};
 
 // Change My Style and its Accessories page show a tile only for what the closet has something of. Grid channels as in
 // xam_avatar.cpp's kChannelMap; the outfits page and an accessories page with anything on it always stay.
@@ -98,7 +100,7 @@ int64_t TileSlot(const int (&channels)[N], int32_t index) {
 bool AE_MenuButtonCount(PPCRegister& r3) {
   const uint32_t vtable = r3.u32 ? MktGuestU32(r3.u32) : 0;
   if (vtable == kMainMenuVtable) {
-    r3.u64 = 6;
+    r3.u64 = std::size(kMenuSlots);
   } else if (vtable == kStyleVtable) {
     r3.u64 = CountTiles(kStyleChannels);
   } else {
@@ -118,7 +120,7 @@ void AE_AccessoryButtonAt(PPCRegister& r4) { r4.s64 = TileSlot(kAccessoryChannel
 
 // Past the last slot the menu's own bounds check answers with no button.
 void AE_MenuButtonAt(PPCRegister& r4) {
-  if (r4.s32 >= kMenuStoreIndex) r4.s64 = int64_t(r4.s32) + 1;
+  if (r4.s32 >= 0) r4.s64 = r4.s32 < int32_t(std::size(kMenuSlots)) ? kMenuSlots[r4.s32] : 7;
 }
 
 // sub_920B10E0 picks the button legend's four captions; the fourth is Y. Caption 260 is "Avatar Marketplace" and 235

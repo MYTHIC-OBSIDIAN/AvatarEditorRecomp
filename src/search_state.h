@@ -1,4 +1,4 @@
-// search_state.h: Ctrl+F box state shared between the controller and the XUI hooks.
+// search_state.h: item finder state shared between the controller and the XUI hooks.
 #pragma once
 
 namespace ae_search {
